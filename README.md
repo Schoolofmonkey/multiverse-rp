@@ -25,3 +25,46 @@ Your story library lives on your PC or Linux server. If you use a hosted AI or v
 ## Feedback
 
 This is a public preview. If something breaks, open an issue with the build, your OS, and what you were doing when it happened. If you're trying the story presets, I'm interested in where the model kept up and where it lost the plot.
+
+## What Multiverse RP can do
+
+### Characters and stories
+
+- Create a character from scratch or import a SillyTavern JSON card. Edit the profile, choose and crop a portrait, and add an optional MP4 greeting.
+- Set up your own player persona. Keep multiple stories with the same character and switch between them without mixing up their histories.
+- Import or export an individual story so you can move it to another installation or keep a copy.
+
+### Memory and continuity
+
+- Pin the facts you care about, like ages, dates, relationships, or who knows what. Character pins can carry into new stories, and each story can have its own pins.
+- Review pinned facts when importing a card. You can write them yourself or ask your connected model to suggest some for you to approve.
+- Use lorebooks to bring in relevant people, places, and background as they come up. The app shows which entries it included in the last request.
+- Use rolling summaries to carry older exchanges forward. You can review, edit, back up, and restore a story’s summary.
+- Set up optional **Semantic Recall** to retrieve relevant passages from older turns. The embedding model runs locally once its dependencies are installed.
+
+### How the story plays
+
+- **Default** lets the character card and your conversation lead.
+- **Scene Style** adds a scene header with time, date, location, and weather.
+- **Story Simulation** encourages characters to make plans, bring up shared history, and follow through on things that matter to them.
+- Use **Roleplay Fidelity** with either preset to reinforce the character’s voice and boundaries. Set an Author’s Note, reply language, and reply length for each story.
+- Edit, copy with formatting, regenerate, or continue a reply. **Draft** puts a suggested player reply in your composer so you can change it before sending. A failed generation can be retried from your existing message.
+
+### Voice, images, and the look of the chat
+
+- Read the whole reply or just the dialogue. Use browser voices, a local speech server, or a hosted speech API. Pick a default voice, give individual characters their own, and adjust playback speed.
+- Keep a gallery of images and videos for each character. Add gallery media directly to a story or use an image as the character’s portrait.
+- Import expression packs and pick expressions yourself or let the app choose them using local text cues.
+- Connect your own **ComfyUI** setup to generate portraits or scene images using your workflow.
+- Change the theme, background, bubble styling, and typography. Dialogue, narration, text messages, and the composer can each have their own look.
+
+### Models and controls
+
+- Connect a hosted provider with your own API key or use a compatible local model server. Browse available models where the provider supports it, or enter the model ID yourself.
+- Save sampling settings per model. Adjust the context size, memory budget, and maximum reply length. Provider-specific controls are available where supported.
+
+### Where your stories live
+
+- **Windows Portable** runs on your PC and keeps stories, settings, and media in its `Data` folder.
+- **Linux Complete** keeps the story library on your server. Connect browsers on your network to the same library and use the included full backup and restore tools.
+- Both editions include story export and recovery. The store checks save revisions to help prevent an older tab from overwriting a newer story.
