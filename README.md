@@ -6,7 +6,7 @@ It’s a self-hosted AI roleplay frontend with separate stories for each charact
 
 ## Download
 
-[Get Multiverse RP from Releases](https://github.com/YOUR-USERNAME/multiverse-rp/releases)
+[Download Multiverse RP](https://github.com/Schoolofmonkey/multiverse-rp/releases)
 
 - **Windows Portable** — Extract the whole ZIP and run `Start Multiverse RP.bat`. First launch downloads a portable Python runtime if needed. The app opens in your browser and keeps its story library in the `Data` folder.
 - **Linux Complete** — For a Debian or DietPi server. Follow the install guide in the ZIP, keep the full `static` folder together, and connect the frontend to your Gallery service.
