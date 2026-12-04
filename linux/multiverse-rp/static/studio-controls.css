@@ -17,7 +17,7 @@ body[data-theme="oled"] .studio-topbar {background-image:none}
 .workspace-tab-group button {border-radius:8px;padding:8px 9px}
 .workspace-tab-group button[aria-expanded="true"] {background:var(--accent-soft);color:var(--accent)}
 .workspace-tab-group button:focus-visible,
-.composer-note-button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.composer-options :is(summary,button):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 @media (min-width:1151px) {
     .studio-topbar {
         display:grid;
@@ -47,12 +47,81 @@ body[data-theme="oled"] .studio-topbar {background-image:none}
 .studio-composer #send-btn {
     border-color:var(--stroke)!important;
     background:var(--surface)!important;
+    width:44px!important;
+    min-width:44px!important;
+    height:44px!important;
+    min-height:44px!important;
+    flex-basis:44px!important;
 }
+.studio-composer #emoji-button {width:44px;height:44px;border-radius:12px;font-size:22px}
 .studio-composer #send-btn:hover:not(:disabled) {
     border-color:var(--accent)!important;
     background:var(--accent-soft)!important;
 }
-.composer-note-button:disabled {opacity:.55;cursor:default}
+.studio-composer #user-input {
+    min-height:44px!important;
+    max-height:min(280px,36vh)!important;
+    max-height:min(280px,36dvh)!important;
+    padding:9px 13px!important;
+    border-radius:12px!important;
+    resize:none!important;
+    field-sizing:content;
+    overflow-y:auto;
+    overflow-wrap:anywhere;
+}
+.studio-composer #user-input:focus {border-color:var(--accent)}
+.studio-composer > .items-end {position:relative}
+.composer-options {flex:0 0 auto}
+.composer-options summary {
+    display:grid;
+    place-items:center;
+    width:44px;
+    height:44px;
+    border:1px solid var(--stroke);
+    border-radius:12px;
+    background:var(--surface);
+    color:var(--accent);
+    font-size:23px;
+    line-height:1;
+    list-style:none;
+    cursor:pointer;
+}
+.composer-options summary::-webkit-details-marker {display:none}
+.composer-options summary:hover,.composer-options[open] summary {background:var(--accent-soft);border-color:var(--accent)}
+.composer-options-panel {
+    position:absolute;
+    z-index:57;
+    left:0;
+    bottom:calc(100% + 7px);
+    display:grid;
+    min-width:168px;
+    max-height:45vh;
+    max-height:45dvh;
+    padding:5px;
+    overflow:auto;
+    border:1px solid var(--stroke);
+    border-radius:12px;
+    background:var(--sidebar);
+    box-shadow:0 8px 24px var(--shadow);
+}
+.composer-options:not([open]) .composer-options-panel {display:none}
+.composer-options-panel button {
+    display:grid;
+    grid-template-columns:18px auto;
+    align-items:center;
+    gap:8px;
+    min-height:38px;
+    padding:7px 9px;
+    border:0;
+    border-radius:7px;
+    background:transparent;
+    color:var(--rp-colour-composer,var(--ink));
+    font-size:calc(13px * var(--rp-scale-composer,1));
+    text-align:left;
+}
+.composer-options-panel button span[aria-hidden="true"] {color:var(--accent)}
+.composer-options-panel button:hover:not(:disabled) {background:var(--surface-hover)}
+.composer-options-panel button:disabled {opacity:.55;cursor:default}
 #composer-draft-status {
     max-width:1120px;
     margin:0 auto 5px;
@@ -61,12 +130,18 @@ body[data-theme="oled"] .studio-topbar {background-image:none}
 }
 #composer-draft-status:empty {display:none}
 @media (min-width:801px) {
-    .studio-composer {padding-block:8px 10px}
-    .studio-composer > .items-end {gap:8px}
-    .studio-composer #user-input {min-height:46px!important;padding:11px 15px!important;border-radius:12px!important}
-    .studio-composer .composer-note-button {min-height:46px}
-    .studio-composer #emoji-button {width:46px;height:46px;border-radius:12px;font-size:23px}
-    .studio-composer #send-btn {width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;flex-basis:46px!important}
+    .studio-composer {padding-block:6px 8px}
+    .studio-composer > .items-end {gap:7px}
+}
+@media (max-width:800px) {
+    .studio-composer > .items-end {gap:6px!important}
+    .studio-composer #user-input {
+        max-height:min(190px,32vh)!important;
+        max-height:min(190px,32dvh)!important;
+    }
+    body:has(#multiverse-android-app-settings) .composer-options summary {
+        width:32px;height:30px;border-radius:8px;font-size:17px;
+    }
 }
 @media (max-width:380px) {
     .studio-composer > .items-end {gap:5px!important}
@@ -98,18 +173,16 @@ body[data-theme="oled"] .studio-topbar {background-image:none}
 @media (max-width:800px) {
     .studio-topbar .top-persona h2 {font-size:calc(14px * var(--rp-scale-toolbar,1))!important}
 }
-.studio-composer :is(#user-input,.composer-note-caption,#composer-draft-status) {
+.studio-composer :is(#user-input,.composer-options-panel,#composer-draft-status) {
     font-family:var(--rp-font-composer,inherit);
 }
 .studio-composer #user-input {
     color:var(--rp-colour-composer,var(--ink));
     font-size:calc(15px * var(--rp-scale-composer,1))!important;
 }
-.studio-composer :is(.composer-note-caption,#composer-draft-status) {color:var(--rp-colour-composer,var(--muted))}
-.studio-composer .composer-note-caption {font-size:calc(9px * var(--rp-scale-composer,1))}
+.studio-composer #composer-draft-status {color:var(--rp-colour-composer,var(--muted))}
 @media (max-width:800px) {
     .studio-composer #user-input {font-size:calc(16px * var(--rp-scale-composer,1))!important}
-    .studio-composer .composer-note-caption {font-size:calc(8px * var(--rp-scale-composer,1))}
 }
 
 /* Voice controls */

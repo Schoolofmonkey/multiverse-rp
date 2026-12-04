@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="static/app.css?v=4"/>
 <link rel="stylesheet" href="static/tailwind-lite.css?v=3"/>
 <link rel="stylesheet" href="static/android-compact-controls-v1.css" media="(max-width: 800px)"/>
-<link rel="stylesheet" href="static/studio-controls.css?v=62-speed"/>
+<link rel="stylesheet" href="static/studio-controls.css?v=63g-composer"/>
 <style>
 #character-import-review {width:min(calc(100% - 24px),660px);max-height:88dvh;margin:auto;overflow:auto;padding:18px;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:16px;}
 #character-import-review::backdrop {background:rgba(0,0,0,.65);}
@@ -561,12 +561,17 @@ Enable Author's Note
 <p id="voice-playback-status" role="status"></p>
 <p id="composer-draft-status" role="status" aria-live="polite"></p>
 <div class="max-w-4xl mx-auto flex gap-4 items-end">
-<button type="button" id="composer-author-note" class="composer-note-button" title="Open story Author's Note" aria-label="Open story Author's Note">✎<span class="composer-note-caption">AN</span></button>
-<button type="button" id="composer-global-notes" class="composer-note-button" title="Open global personal notes" aria-label="Open global personal notes">▤<span class="composer-note-caption">Notes</span></button>
+<details id="composer-options" class="composer-options">
+  <summary aria-label="More options" title="More options"><span aria-hidden="true">⋯</span></summary>
+  <div class="composer-options-panel">
+    <button type="button" id="composer-author-note"><span aria-hidden="true">✎</span>Author’s Note</button>
+    <button type="button" id="composer-global-notes"><span aria-hidden="true">▤</span>Notes</button>
+    <button type="button" id="composer-player-draft" title="Draft a reply as your persona" aria-label="Draft a reply as your persona" disabled><span aria-hidden="true">✦</span><span class="composer-draft-label">Draft reply</span></button>
+  </div>
+</details>
 <div class="flex-grow relative">
-<textarea class="w-full p-4 pr-12 bg-slate-900 border border-slate-700 rounded-2xl outline-none focus:border-blue-500 transition text-white resize-none shadow-2xl" id="user-input" aria-label="Write a message" placeholder="Write a message…" rows="1"></textarea>
+<textarea class="w-full bg-slate-900 border border-slate-700 outline-none" id="user-input" aria-label="Write a message" placeholder="Write a message…" rows="1"></textarea>
 </div>
-<button type="button" id="composer-player-draft" class="composer-note-button" title="Draft a reply as your persona" aria-label="Draft a reply as your persona" disabled><span aria-hidden="true">✦</span><span class="composer-note-caption">Draft</span></button>
 <button type="button" id="emoji-button" aria-label="Insert emoji" aria-expanded="false" aria-controls="emoji-picker" title="Insert emoji">😊</button>
 <button type="button" aria-label="Send your message" title="Send your message" id="send-btn">▶</button>
 </div>
@@ -598,6 +603,9 @@ Enable Author's Note
     </div>
     <div class="author-note-toggle">
       <label for="story-roleplay-fidelity"><input id="story-roleplay-fidelity" type="checkbox" checked/>Roleplay fidelity</label>
+    </div>
+    <div class="author-note-toggle">
+      <label for="story-intimate-scene-detail"><input id="story-intimate-scene-detail" type="checkbox"/>Intimate scene detail</label>
     </div>
     <textarea id="author-note-modal-text" aria-label="Story Author's Note" placeholder="e.g. Write in a descriptive style…"></textarea>
     <div class="author-note-tools">
@@ -800,7 +808,7 @@ Enable Author's Note
   </div>
 </div>
 <script src="static/providers.js?v=1"></script>
-<script src="static/app.js?v=63b-voice-sync"></script>
+<script src="static/app.js?v=63g-composer"></script>
 <script src="static/app-voice.js?v=62-voice-sync"></script>
 <script src="static/app-comfy.js?v=51"></script>
 </body>

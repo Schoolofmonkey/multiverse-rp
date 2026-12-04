@@ -1243,6 +1243,7 @@
             document.getElementById('author-note-modal-text').value=thread?.authorNote||'';
             document.getElementById('story-reply-language').value=storyReplyLanguage(thread);
             document.getElementById('story-roleplay-fidelity').checked=thread?.roleplayFidelity!==false;
+            document.getElementById('story-intimate-scene-detail').checked=thread?.intimateSceneDetail===true;
             const _presetSel=document.getElementById('story-prompt-preset'); if(_presetSel)_presetSel.value=presetById(thread)?.id||'';
             document.getElementById('author-note-modal-frequency').value=authorNoteFrequency(thread);
             document.getElementById('author-note-modal-enabled').checked=authorNoteActive(thread);
@@ -1256,7 +1257,7 @@
             document.getElementById('an-enabled').checked=authorNoteActive(thread);
             refreshAuthorNoteControls();
         }
-        const AUTHOR_NOTE_FIELDS=['authorNote','anFrequency','authorNoteEnabled','replyLanguage','roleplayFidelity','promptPreset'];
+        const AUTHOR_NOTE_FIELDS=['authorNote','anFrequency','authorNoteEnabled','replyLanguage','roleplayFidelity','promptPreset','intimateSceneDetail'];
         function authorNoteChanges(before,after,fields){
             return fields.filter(field=>before[field]!==after[field]).map(field=>[field,before[field],after[field]]);
         }
@@ -1304,6 +1305,8 @@
                 else delete thread.replyLanguage;
                 if(document.getElementById('story-roleplay-fidelity').checked)delete thread.roleplayFidelity;
                 else thread.roleplayFidelity=false;
+                if(document.getElementById('story-intimate-scene-detail').checked)thread.intimateSceneDetail=true;
+                else delete thread.intimateSceneDetail;
                 const _ppSel=document.getElementById('story-prompt-preset');
                 if(_ppSel){const pp=_ppSel.value; if(pp)thread.promptPreset=pp; else delete thread.promptPreset;}
             }
@@ -1338,7 +1341,7 @@
 
         function openCharModal(charId) { 
             const char = state.characters[charId]; state.editingCharId = charId; editCharAvatar = char.avatar || 'none';
-            document.getElementById('edit-name').value = char.name || ""; document.getElementById('edit-firstmes').value = char.firstMes || ""; document.getElementById('edit-main').value = char.mainPrompt || ""; document.getElementById('edit-personality').value = char.personality || ""; document.getElementById('edit-description').value = char.description || ""; document.getElementById('edit-scenario').value = char.scenario || ""; document.getElementById('edit-examples').value = char.examples || ""; document.getElementById('edit-cnote').value = char.charNote || ""; document.getElementById('edit-depth').value = char.noteDepth || 4; document.getElementById('edit-role').value = char.noteRole || "system"; document.getElementById('edit-post').value = char.postHistory || ""; 
+            document.getElementById('edit-name').value = char.name || ""; document.getElementById('edit-firstmes').value = char.firstMes || ""; document.getElementById('edit-main').value = char.mainPrompt || ""; document.getElementById('edit-personality').value = char.personality || ""; document.getElementById('edit-description').value = char.description || ""; document.getElementById('edit-scenario').value = char.scenario || ""; document.getElementById('edit-examples').value = char.examples || ""; document.getElementById('edit-cnote').value = char.charNote || ""; document.getElementById('edit-depth').value = char.noteDepth ?? 4; document.getElementById('edit-role').value = char.noteRole || "system"; document.getElementById('edit-post').value = char.postHistory || ""; 
             document.getElementById('edit-avatar-preview').src = safeUrl(editCharAvatar !== 'none' ? editCharAvatar : '');
             document.getElementById('char-modal').classList.remove('hidden');
             greetingLoadEditor(charId);
@@ -1918,6 +1921,7 @@ function scrollToBottom(force=true) {
                 const language=storyReplyLanguage(story);
                 if(language)imported.replyLanguage=language;
                 if(story.roleplayFidelity===false)imported.roleplayFidelity=false;
+                if(story.intimateSceneDetail===true)imported.intimateSceneDetail=true;
                 const preset=presetById(story);
                 if(preset)imported.promptPreset=preset.id;
                 if(story.autoCompactSummary===true)imported.autoCompactSummary=true;
@@ -2485,7 +2489,7 @@ function scrollToBottom(force=true) {
             button.disabled=!thread||Boolean(generatingThread)||Boolean(input.value.trim());
             button.title=title;
             button.setAttribute('aria-label',title);
-            button.querySelector('.composer-note-caption').textContent=playerDraftJob?'Stop':'Draft';
+            button.querySelector('.composer-draft-label').textContent=playerDraftJob?'Stop draft':'Draft reply';
         }
 
         function playerDraftOutputLimit(){
@@ -2540,7 +2544,17 @@ function scrollToBottom(force=true) {
             }
         }
 
+        function resizeComposerInput(){
+            if(CSS.supports('field-sizing','content'))return;
+            const input=document.getElementById('user-input');
+            const scrollTop=input.scrollTop;
+            input.style.height='auto';
+            input.style.height=(input.scrollHeight+input.offsetHeight-input.clientHeight)+'px';
+            input.scrollTop=scrollTop;
+        }
+
         function updateSendButtonMode(){
+            resizeComposerInput();
             updatePlayerDraftButton();
             const button=document.getElementById('send-btn');
             if(generatingThread || !button)return;
@@ -3839,8 +3853,8 @@ function scrollToBottom(force=true) {
             "Carry forward the scene’s established date, time, place, and weather. If the opening leaves those details open, choose plausible values that fit the setting and use them consistently. Advance the clock only as much as the scene warrants. When continuing an existing reply, continue from the last line and leave its header in place."
         ].join('\n\n');
         const SIMULATION_TURN_BOUNDARIES = [
-            'Advance NPCs and the world while leaving the player character’s choices to the player. Use the player’s own turns for their actions, words, gestures, and reactions. A greeting, question, plan, or feeling gives NPCs something to answer. It does not imply a further player action.',
-            'Keep the player’s position and progress as established wherever movement depends on their choice. An NPC may ask the player to drive. A vehicle the player controls stays parked until they say they drive. Apply this to the location and time in the scene header too. End on the invitation or opportunity when the next action belongs to the player.',
+            'Play one immediate beat. Let NPCs take initiative, then end the reply at the first meaningful chance for the player to speak, choose, or act. An invitation, request, or genuine question that calls for a player response is a stopping point. End there, before showing what would happen if the player went along with it. Keep the clock and location on that beat.',
+            'Use the player’s latest turn to decide how far the scene may move. A stated action authorizes that action and its immediate consequences. For example, if the player says they drive home, show the arrival. If an NPC then says “Come inside,” stop there. The player chooses whether to cross the threshold or join the conversation. Follow an explicit time skip to the moment the player chose, then resume one beat at a time.',
             'Separate when something began, how long it lasted, and when a character learned about it. Treat a revelation as knowledge gained in this scene unless an earlier disclosure is established. A person’s private history can predate the relationship. A long period of private feeling or trust does not establish an earlier confession, the listener’s earlier awareness, or extra years together. React to what was just revealed and ask when it happened if the timing matters.',
         ].join(' ');
         const PROMPT_PRESETS = {
@@ -3848,7 +3862,7 @@ function scrollToBottom(force=true) {
             'story-simulation': {
                 id:'story-simulation', label:'Story Simulation', trackContinuity:true,
                 text:[SCENE_STYLE_GUIDANCE,
-                    "Follow through on established appointments, promises, plans, unresolved disagreements, and practical obligations when the scene brings them into play. Let NPCs initiate actions for their own reasons. Carry the player character’s actions forward from the player’s turns. Changes in trust, affection, or resentment should follow identifiable events and can take more than one turn.",
+                    "Bring established appointments, promises, plans, unresolved disagreements, and practical obligations into play as they become relevant to the current beat. Let NPCs initiate actions for their own reasons. Carry the player character’s actions forward from the player’s turns. Changes in trust, affection, or resentment should follow identifiable events and can take more than one turn.",
                     "Track what each person saw or was told, and when they learned it. Let characters draw tentative conclusions from what they know. Keep those conclusions attributed to the person drawing them and leave the underlying history open.",
                     "People can pursue their established plans while the viewpoint is elsewhere. Reveal a development through a plausible encounter, message, report, or observable consequence. Preserve uncertainty about what the viewpoint has yet to learn. Leave contested motives and major shared backstory open until established in play."
                 ].join('\n\n'),
@@ -3871,7 +3885,6 @@ function scrollToBottom(force=true) {
                 systemPrompt=`[PLAYER REPLY DRAFT]\nWrite one possible next message as ${state.persona.name||"the player"}. Match their recent messages and persona. Write only their own dialogue or actions in their usual format. Leave all NPC dialogue and reactions for the next story reply. Keep established relationships, timeline and facts. Respond to the current scene without a scene header or commentary.\nPersona: ${state.persona.desc||""}\nScene partner for reference: ${char.name}. ${char.description||""}`;
             }else{
                 systemPrompt=`${char.mainPrompt||''}\n\nYou are ${char.name}.\nPersonality: ${char.personality||''}\nDescription: ${char.description||''}\nScenario: ${char.scenario||''}\nExamples: ${char.examples||''}\nUser is ${state.persona.name}: ${state.persona.desc}`;
-                if(char.postHistory)systemPrompt+=`\n[POST-HISTORY INSTRUCTION]: ${char.postHistory}`;
                 if(preset)systemPrompt+=`\n\n[PROMPT PRESET \u2014 ${preset.label}]\n${preset.text}`;
 
                 // Character fidelity: general execution constraints, not a replacement for
@@ -3881,9 +3894,12 @@ function scrollToBottom(force=true) {
                     systemPrompt+=`\n\n[ROLEPLAY FIDELITY]: Portray ${char.name} as a distinct, imperfect person with independent goals, boundaries, limited knowledge, and their established voice. React naturally through choices, small actions, dialogue and subtext, not repeated explanations of emotions, therapy-like monologues, instant agreement or automatic forgiveness. Allow defensiveness, misunderstandings, disagreement, and consequences to persist where warranted; resolve major conflicts through interaction across multiple turns, not a single tidy speech. NPCs have agency, but never decide the player character's words, thoughts, actions, history or feelings. Respect established facts, relationships, chronology and unresolved tension; do not fill gaps by confidently inventing past events. Leave a natural opening for the player to respond.`;
                 }
             }
+            let postHistory=!playerDraft&&char.postHistory?'[POST-HISTORY INSTRUCTION]: '+char.postHistory:'';
             const replyLanguage=STORY_REPLY_LANGUAGES.get(storyReplyLanguage(thread));
             if(replyLanguage){
-                systemPrompt+=`\n\n[REPLY LANGUAGE] Write narration and dialogue in ${replyLanguage}, including when the character card has a different default language or dialect. Preserve proper names, established foreign expressions, and intentional multilingual dialogue where appropriate.`;
+                const languageInstruction=`\n\n[REPLY LANGUAGE] Write narration and dialogue in ${replyLanguage}, including when the character card has a different default language or dialect. Preserve proper names, established foreign expressions, and intentional multilingual dialogue where appropriate.`;
+                if(postHistory)postHistory+=languageInstruction;
+                else systemPrompt+=languageInstruction;
             }
             const messages=[{role:'system',content:systemPrompt}];
             const cacheFriendly=usesNanoGPT();
@@ -3891,15 +3907,19 @@ function scrollToBottom(force=true) {
             const lore=thread.lorebook||{};
             const relevantLore=Object.entries(lore).filter(([k])=>String(lastText||'').toLowerCase().includes(k.toLowerCase())).map(([k,v])=>`${k}: ${v}`);
             if(relevantLore.length)(cacheFriendly?lateLore:messages).push({role:'system',content:'[STORY MEMORIES]:\n'+relevantLore.join('\n')});
+            const characterNote=!playerDraft&&char.charNote?{role:char.noteRole||'system',content:'[CHARACTER NOTE]: '+char.charNote}:null;
             const notes=[];
-            if(!playerDraft&&char.charNote)notes.push({role:char.noteRole||'system',content:'[CHARACTER NOTE]: '+char.charNote});
+            if(postHistory)notes.push({role:'system',content:postHistory});
             if(!playerDraft&&authorNoteActive(thread)&&thread.authorNote){
                 const userTurns=thread.history.filter(m=>m.role==='user').length;
                 if(userTurns>0&&userTurns%authorNoteFrequency(thread)===0)
                     notes.push({role:'system',content:'[AUTHOR NOTE]: '+thread.authorNote});
             }
+            if(!playerDraft&&thread.intimateSceneDetail===true){
+                notes.push({role:'system',content:`[INTIMATE SCENE DETAIL]\nAlways describe sex scenes in extreme, explicit, and highly detailed erotic prose. Include vivid descriptions of bodies, sensations, sounds, smells, tastes, and emotions. ${char.name} should escalate the eroticism naturally. Never summarize or fade to black during intimate scenes — always write them out fully and sensually allowing ${state.persona.name||'the player'} to finish the scene themselves.`});
+            }
             if(preset?.trackContinuity)notes.push({role:'system',content:SIMULATION_TURN_BOUNDARIES});
-            const noteTokens=notes.reduce((sum,m)=>sum+msgTokens(m),0);
+            const noteTokens=notes.reduce((sum,m)=>sum+msgTokens(m),characterNote?msgTokens(characterNote):0);
             const baseTokens=messages.reduce((sum,m)=>sum+msgTokens(m),0)+noteTokens+lateLore.reduce((sum,m)=>sum+msgTokens(m),0);
             let available=maxInput-baseTokens;
             if(available<100)throw Error('Character card and notes exceed context budget.');
@@ -3950,9 +3970,17 @@ function scrollToBottom(force=true) {
             if(memoryNote)messages.push(memoryNote);
             // Keep the longer NanoGPT dialogue prefix reusable as keyword matches change.
             const tailStart=cacheFriendly?Math.max(0,recent.length-2):0;
-            messages.push(...recent.slice(0,tailStart),...lateLore);
+            const prefix=recent.slice(0,tailStart),tail=recent.slice(tailStart);
+            if(characterNote){
+                const savedDepth=Number(char.noteDepth??4);
+                const depth=Number.isSafeInteger(savedDepth)&&savedDepth>=0?savedDepth:4;
+                const index=Math.max(0,recent.length-depth);
+                if(index<tailStart)prefix.splice(index,0,characterNote);
+                else tail.splice(index-tailStart,0,characterNote);
+            }
+            messages.push(...prefix,...lateLore);
             const recallIndex=messages.length;
-            messages.push(...recent.slice(tailStart),...notes);
+            messages.push(...tail,...notes);
             const estimated=messages.reduce((a,m)=>a+msgTokens(m),0);
             worldLore.diag.estimatedTotal=estimated;
             worldLore.diag.recentMessages=recent.length;
@@ -4461,6 +4489,32 @@ function scrollToBottom(force=true) {
                     authorNoteSave.disabled=false;
                 }
             });
+        })();
+        (()=>{
+            const menu=document.getElementById('composer-options');
+            const summary=menu.querySelector('summary');
+            function closeMenu(){
+                if(!menu.open)return;
+                const restoreFocus=menu.contains(document.activeElement);
+                menu.open=false;
+                if(restoreFocus)summary.focus();
+            }
+            menu.addEventListener('click',event=>{if(event.target.closest('button'))closeMenu();});
+            document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))menu.open=false;});
+            document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMenu();});
+
+            if(!CSS.supports('field-sizing','content')){
+                const input=document.getElementById('user-input');
+                if(typeof ResizeObserver==='function'){
+                    let previousWidth;
+                    new ResizeObserver(([entry])=>{
+                        const {width}=entry.contentRect;
+                        if(width===previousWidth)return;
+                        previousWidth=width;
+                        resizeComposerInput();
+                    }).observe(input.parentElement);
+                }else window.addEventListener('resize',resizeComposerInput);
+            }
         })();
         document.getElementById('user-input').addEventListener('input',updateSendButtonMode);
         document.getElementById('send-btn').onclick=sendMessage;

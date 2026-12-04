@@ -1,6 +1,6 @@
 # Windows Portable source
 
-This is the Windows Portable code shipped in [Multiverse RP v63b](https://github.com/Schoolofmonkey/multiverse-rp/releases/tag/v63b).
+This is the Windows Portable code shipped in [Multiverse RP v63g](https://github.com/Schoolofmonkey/multiverse-rp/releases/tag/v63g).
 
 - `Multiverse RP/app/` is the browser frontend.
 - `Multiverse RP/server/` is the local Python backend.
