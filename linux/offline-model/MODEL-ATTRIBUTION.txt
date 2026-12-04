@@ -1,0 +1,13 @@
+BGE SMALL EN v1.5 - OFFLINE MODEL FILES
+
+Model name: BAAI/bge-small-en-v1.5
+Original model: https://huggingface.co/BAAI/bge-small-en-v1.5
+FastEmbed ONNX export: https://huggingface.co/Qdrant/bge-small-en-v1.5-onnx-Q
+License: MIT (see the source model cards for the full license terms)
+
+Bundled files were provided from the user's previously working FastEmbed
+installation. No user conversations, characters, credentials or account keys
+are included in this model folder.
+
+FastEmbed and ONNX Runtime are separate software dependencies. Their binaries
+are NOT bundled: their platform-specific installation is still required once.

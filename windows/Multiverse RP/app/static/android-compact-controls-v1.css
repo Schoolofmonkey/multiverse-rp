@@ -1,0 +1,83 @@
+/* Activated when the Android companion mounts its App settings link. */
+@media (max-width: 800px) {
+  body:has(#multiverse-android-app-settings) {
+    --android-nav-height: calc(32px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:has(#multiverse-android-app-settings) .mobile-bottom-nav {
+    height: var(--android-nav-height);
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+  }
+
+  body:has(#multiverse-android-app-settings) .mobile-bottom-nav button {
+    flex-direction: row;
+    gap: 4px;
+    padding: 0 2px;
+    border-radius: 6px;
+    min-height: 0;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  body:has(#multiverse-android-app-settings) .mobile-nav-icon {
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  body:has(#multiverse-android-app-settings) .studio-sidebar {
+    bottom: calc(var(--android-nav-height) + 2px);
+  }
+
+  body:has(#multiverse-android-app-settings) .character-home {
+    padding-bottom: calc(var(--android-nav-height) + 36px) !important;
+  }
+
+  body:has(#multiverse-android-app-settings) .studio-composer {
+    padding: 2px 6px !important;
+    margin-bottom: var(--android-nav-height) !important;
+  }
+
+  body:has(#multiverse-android-app-settings) .studio-composer > .items-end {
+    gap: 4px !important;
+  }
+
+  body:has(#multiverse-android-app-settings) #user-input {
+    min-height: 30px !important;
+    padding: 4px 8px !important;
+    border-radius: 9px !important;
+    line-height: 20px;
+    field-sizing: content;
+    overflow-y: auto;
+  }
+
+  body:has(#multiverse-android-app-settings) .composer-note-button {
+    min-width: 32px;
+    min-height: 30px;
+    padding: 2px 4px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  body:has(#multiverse-android-app-settings) #emoji-button {
+    width: 32px;
+    height: 30px;
+    border-radius: 8px;
+    font-size: 17px;
+  }
+
+  body:has(#multiverse-android-app-settings) #emoji-picker {
+    position: absolute;
+    bottom: calc(100% + 6px);
+  }
+
+  body:has(#multiverse-android-app-settings) #send-btn {
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    border-radius: 8px !important;
+    font-size: 16px !important;
+    flex-basis: 32px !important;
+  }
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Multiverse RP unified stories, Gallery and memory
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/html
+ExecStart=/usr/bin/python3 /var/www/html/multiverse_gallery_server.py --port 5003
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

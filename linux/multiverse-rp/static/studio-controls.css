@@ -1,0 +1,124 @@
+/* Match the story controls to the active studio theme. */
+.studio-topbar {
+    background-image:linear-gradient(105deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 52%);
+}
+body[data-theme="oled"] .studio-topbar {background-image:none}
+.topbar-actions {display:flex;flex:0 0 auto;align-items:center;gap:7px}
+.studio-topbar .settings-quick-tabs {gap:7px;justify-content:center;flex-wrap:nowrap}
+.workspace-tab-group {
+    display:flex;
+    align-items:center;
+    gap:2px;
+    padding:3px;
+    border:1px solid var(--stroke);
+    border-radius:12px;
+    background:var(--surface);
+}
+.workspace-tab-group button {border-radius:8px;padding:8px 9px}
+.workspace-tab-group button[aria-expanded="true"] {background:var(--accent-soft);color:var(--accent)}
+.workspace-tab-group button:focus-visible,
+.composer-note-button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+@media (min-width:1151px) {
+    .studio-topbar {
+        display:grid;
+        grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+        grid-template-areas:"identity shortcuts actions";
+    }
+    .studio-topbar .top-left {grid-area:identity}
+    .studio-topbar .topbar-actions {grid-area:actions;justify-self:end}
+    .studio-topbar .settings-quick-tabs {grid-area:shortcuts}
+}
+@media (min-width:1151px) and (max-width:1750px) {
+    .studio-topbar {
+        height:auto;
+        flex:0 0 auto;
+        grid-template-columns:minmax(0,1fr) auto;
+        grid-template-areas:"identity actions" "shortcuts shortcuts";
+        gap:6px 14px;
+        padding-block:8px;
+    }
+    .studio-topbar .settings-quick-tabs {flex-wrap:wrap}
+    .studio-topbar .header-avatar {width:44px;height:44px;border-radius:12px}
+}
+@media (max-width:800px) {
+    .topbar-actions {gap:5px}
+}
+
+.studio-composer #send-btn {
+    border-color:var(--stroke)!important;
+    background:var(--surface)!important;
+}
+.studio-composer #send-btn:hover:not(:disabled) {
+    border-color:var(--accent)!important;
+    background:var(--accent-soft)!important;
+}
+.composer-note-button:disabled {opacity:.55;cursor:default}
+#composer-draft-status {
+    max-width:1120px;
+    margin:0 auto 5px;
+    color:var(--muted);
+    font-size:12px;
+}
+#composer-draft-status:empty {display:none}
+@media (min-width:801px) {
+    .studio-composer {padding-block:8px 10px}
+    .studio-composer > .items-end {gap:8px}
+    .studio-composer #user-input {min-height:46px!important;padding:11px 15px!important;border-radius:12px!important}
+    .studio-composer .composer-note-button {min-height:46px}
+    .studio-composer #emoji-button {width:46px;height:46px;border-radius:12px;font-size:23px}
+    .studio-composer #send-btn {width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;flex-basis:46px!important}
+}
+@media (max-width:380px) {
+    .studio-composer > .items-end {gap:5px!important}
+}
+
+/* Typography follows the theme unless a custom text style is selected. */
+.studio-topbar :is(h2,button,#selected-story-label),.studio-statusbar {
+    font-family:var(--rp-font-toolbar,inherit);
+}
+.studio-topbar h2 {color:var(--rp-colour-toolbar,var(--ink))}
+.studio-topbar .workspace-tab-group button,.studio-topbar #selected-story-label {
+    color:var(--rp-colour-toolbar,var(--muted));
+    font-size:calc(11px * var(--rp-scale-toolbar,1));
+}
+.studio-topbar .workspace-tab-group button:is(:hover,.active,[aria-expanded="true"]) {
+    color:var(--rp-colour-toolbar,var(--accent));
+}
+.studio-topbar .topbar-actions button,.studio-topbar #story-switcher-btn {
+    color:var(--rp-colour-toolbar,var(--ink));
+    font-size:calc(12px * var(--rp-scale-toolbar,1));
+}
+.studio-topbar .topbar-actions .main-settings-btn {font-size:17px}
+.studio-topbar .top-persona h2 {font-size:calc(19px * var(--rp-scale-toolbar,1))}
+.studio-statusbar :is(#storage-status,#usage-status,#clear-thread-btn) {
+    font-size:calc(11px * var(--rp-scale-toolbar,1));
+}
+.studio-statusbar {color:var(--rp-colour-toolbar,var(--muted))}
+.studio-statusbar #storage-status {color:var(--rp-colour-toolbar,var(--accent))}
+@media (max-width:800px) {
+    .studio-topbar .top-persona h2 {font-size:calc(14px * var(--rp-scale-toolbar,1))!important}
+}
+.studio-composer :is(#user-input,.composer-note-caption,#composer-draft-status) {
+    font-family:var(--rp-font-composer,inherit);
+}
+.studio-composer #user-input {
+    color:var(--rp-colour-composer,var(--ink));
+    font-size:calc(15px * var(--rp-scale-composer,1))!important;
+}
+.studio-composer :is(.composer-note-caption,#composer-draft-status) {color:var(--rp-colour-composer,var(--muted))}
+.studio-composer .composer-note-caption {font-size:calc(9px * var(--rp-scale-composer,1))}
+@media (max-width:800px) {
+    .studio-composer #user-input {font-size:calc(16px * var(--rp-scale-composer,1))!important}
+    .studio-composer .composer-note-caption {font-size:calc(8px * var(--rp-scale-composer,1))}
+}
+
+/* Voice controls */
+.voice-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.voice-fields[hidden],#voice-api[hidden] {display:none}
+.voice-speed {margin-top:12px}
+.voice-speed .setting-label {display:flex;justify-content:space-between;gap:8px}
+.voice-speed input {width:100%;min-height:28px;accent-color:var(--accent);cursor:pointer}
+.voice-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#voice-playback-status {max-width:1120px;margin:0 auto 5px;color:var(--muted);font-size:12px}
+#voice-playback-status:empty,#voice-status:empty {display:none}
+@media (max-width:520px) {.voice-fields {grid-template-columns:1fr}}

@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+<title>Multiverse RP — Character Galleries</title>
+<!-- Styles: app.css first, then tailwind-lite.css (same order the Tailwind CDN used: its sheet came last). -->
+<link rel="stylesheet" href="static/app.css?v=45"/>
+<link rel="stylesheet" href="static/tailwind-lite.css?v=2"/>
+<link rel="stylesheet" href="static/android-compact-controls-v1.css" media="(max-width: 800px)"/>
+<link rel="stylesheet" href="static/studio-controls.css?v=62-speed"/>
+<style>
+.studio-statusbar:has(#load-linux-recovery:not([hidden])){flex-wrap:wrap}
+#load-linux-recovery{padding:5px 9px}
+#story-recovery-archive:not([open]){display:none}
+#story-recovery-archive{max-height:80dvh;overflow:auto;margin:auto}
+#story-recovery-archive::backdrop{background:rgba(0,0,0,.65)}
+#story-recovery-archive-list{display:grid;gap:8px}
+#character-import-review {width:min(calc(100% - 24px),660px);max-height:88dvh;margin:auto;overflow:auto;padding:18px;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:16px;}
+#character-import-review::backdrop {background:rgba(0,0,0,.65);}
+#character-import-review > * + * {margin-top:8px;}
+#character-import-name {overflow-wrap:anywhere;}
+#character-import-review .import-actions {display:flex;flex-wrap:wrap;gap:8px;}
+#character-import-review .import-footer {justify-content:flex-end;}
+#character-import-review .import-fact {display:flex;align-items:flex-start;gap:10px;margin-top:6px;}
+#character-import-review .import-fact input {margin:12px 8px;}
+#character-import-review .import-fact textarea {flex:1;min-width:0;resize:vertical;}
+#character-import-review [hidden] {display:none;}
+#character-import-review button:disabled {opacity:.5;}
+</style>
+</head>
+<body class="h-screen overflow-hidden" data-theme="midnight" data-mobile-view="chat">
+<dialog id="story-recovery-archive" class="global-notes-sheet" aria-labelledby="story-recovery-archive-title">
+<h2 id="story-recovery-archive-title">Recovery backups</h2>
+<p>Copies stored on this device when you load the Linux copy.</p>
+<div id="story-recovery-archive-list"></div>
+<form method="dialog"><button type="submit" class="setting-btn secondary">Close</button></form>
+</dialog>
+<dialog id="character-import-review" aria-labelledby="character-import-title">
+  <h2 id="character-import-title" class="text-lg font-bold">Import Character</h2>
+  <p id="character-import-name" class="font-bold"></p>
+  <p class="setting-note">Choose pinned facts for this character’s new stories. You can edit the facts or import without suggestions.</p>
+  <label class="setting-label" for="character-import-focus">Focus for suggestions (optional)</label>
+  <input class="setting-input" id="character-import-focus" maxlength="240" placeholder="e.g. Shared history and who knows the secret"/>
+  <div class="import-actions">
+    <button class="setting-btn secondary" id="character-import-suggest" type="button">Suggest pinned facts</button>
+    <button class="setting-btn secondary" id="character-import-stop" type="button" hidden>Stop suggestions</button>
+  </div>
+  <p class="setting-note">Suggest sends character text to your saved AI connection.</p>
+  <p id="character-import-status" class="setting-note" role="status"></p>
+  <div id="character-import-facts" aria-label="Pinned facts to review"></div>
+  <p id="character-import-count" class="setting-note" aria-live="polite"></p>
+  <label id="character-import-portrait-option" class="setting-note" hidden><input type="checkbox" id="character-import-portrait"/> Choose a portrait before importing</label>
+  <div class="import-actions import-footer">
+    <button class="setting-btn secondary" id="character-import-cancel" type="button" autofocus>Cancel</button>
+    <button class="setting-btn secondary" id="character-import-download" type="button">Download card with pins</button>
+    <button class="setting-btn" id="character-import-save" type="button">Import Character</button>
+  </div>
+</dialog>
+
+<!-- AVATAR ZOOM OVERLAY -->
+<div id="avatar-overlay" onclick="this.style.display='none'">
+<img id="zoomed-avatar" src=""/>
+</div>
+<div class="studio-sidebar" id="sidebar">
+<h1 class="studio-logo"><span class="logo-mark">M</span><span>Multiverse<small>YOUR STORIES. YOUR RULES.</small></span></h1><section aria-label="Selected character" class="character-hero">
+<div class="hero-photo-frame"><img alt="Selected character portrait" id="sidebar-character-portrait" onclick="zoomAvatar(this.src)" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg==" title="Enlarge character portrait"/></div>
+<div class="hero-title"><span class="hero-kicker">CURRENT CHARACTER</span><strong id="sidebar-character-name">Select a character</strong></div>
+</section>
+<!-- JSON import lives in the top bar only. Keep the file input and post-import avatar chooser here. -->
+<input accept=".json" class="hidden" id="json-import" type="file"/>
+<div class="hidden space-y-2 bg-slate-900/50 p-3 rounded-xl border border-slate-800 sidebar-import-section" id="avatar-upload-zone">
+<p class="text-xs font-bold text-slate-500 uppercase">Finish character import — choose an avatar</p>
+<p class="text-[10px] text-slate-400">Set Avatar:</p>
+<input accept="image/*" class="hidden" id="avatar-import" type="file"/>
+<button class="w-full py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-bold transition" onclick="document.getElementById('avatar-import').click()">Choose Image</button>
+<button class="setting-btn secondary" type="button" id="character-import-default-portrait">Use default portrait</button>
+</div>
+<div class="space-y-3 sidebar-characters-section">
+<p class="text-xs font-bold text-slate-500 uppercase">CHARACTERS</p>
+<div class="flex flex-col gap-2" id="char-library"></div>
+</div>
+<div class="space-y-3 sidebar-stories-section">
+<p class="text-xs font-bold text-slate-500 uppercase">STORIES</p>
+<div class="flex flex-col gap-2" id="thread-list"></div>
+<div class="grid grid-cols-2 gap-2">
+<button class="py-2 bg-emerald-900/60 border border-emerald-800 rounded-lg text-xs hover:bg-emerald-800" id="export-backup">Export backup</button>
+<button class="py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs hover:bg-slate-700" id="import-backup">Import backup</button>
+<input accept=".json,application/json" class="hidden" id="backup-file" type="file"/>
+</div>
+<button class="w-full py-1 bg-slate-900 border border-slate-700 rounded-lg text-[10px] text-slate-400 hover:text-white" id="download-legacy" title="List the recovery backups saved on this device">Recovery backups</button>
+<button class="w-full py-2 border border-dashed border-slate-700 hover:border-blue-500 rounded-lg text-xs text-slate-400 hover:text-blue-400 transition" id="new-thread-btn">+ New Story</button>
+<button id="mobile-purge-story" class="mobile-only-purge" type="button">Purge selected story (confirmation required)</button>
+</div>
+</div>
+<div class="studio-main" id="app-main">
+<!-- TOP NAV BAR -->
+<header class="studio-topbar">
+<div class="top-left"><button aria-label="Show characters" class="icon-btn mobile-menu" id="sidebar-toggle" title="Show characters">☰</button>
+<img alt="Character portrait" class="header-avatar" id="header-avatar" onclick="zoomAvatar(this.src)" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=="/>
+<div class="top-persona"><h2 id="header-name">Select Character</h2>
+<button id="story-switcher-btn" type="button" aria-haspopup="true" aria-controls="story-quick-menu" aria-expanded="false" class="story-switcher-btn" title="Switch stories, start a new story or open Chat History"><span class="story-switcher-action" aria-hidden="true">▤ <span>Stories</span> <span class="story-chevron">▾</span></span><span id="selected-story-label">Choose a character to begin</span></button></div>
+</div>
+<nav aria-label="Workspace settings" class="settings-quick-tabs">
+<div class="workspace-tab-group" role="group" aria-label="Story tools">
+<button data-open-tab="persona-panel" type="button">Persona</button>
+<button data-open-tab="lore-panel" type="button">Lorebook</button>
+<button data-open-tab="memory-panel" type="button">Memory</button>
+</div>
+<div class="workspace-tab-group" role="group" aria-label="Character media">
+<button data-gallery-toggle type="button" aria-controls="gallery-rail" aria-expanded="false">Gallery</button>
+<button data-open-tab="imagegen-panel" type="button">Image Gen</button>
+<button data-open-tab="expressions-panel" type="button">Expressions</button>
+</div>
+<div class="workspace-tab-group" role="group" aria-label="Model and appearance">
+<button data-open-tab="ai-panel" type="button">AI / API</button>
+<button data-open-tab="sampling-panel" type="button">Sampling</button>
+<button data-open-tab="appearance-panel" type="button">Themes</button>
+<button data-open-tab="voice-panel" type="button">Voice</button>
+</div>
+</nav>
+<div class="topbar-actions">
+<button aria-label="Choose character" class="icon-btn topbar-characters-btn" id="topbar-character-home" title="Choose character" type="button">▦ Characters</button>
+<button aria-label="Import character JSON" class="icon-btn topbar-import-btn" id="topbar-json-import" title="Import character JSON" type="button" onclick="document.getElementById('json-import').click()">⇧ Import JSON</button>
+<button aria-label="Show character gallery" class="icon-btn gallery-launch-btn" id="gallery-rail-toggle" title="Show character gallery" aria-controls="gallery-rail" aria-expanded="false">▧ Gallery</button>
+<button aria-label="Open settings" class="icon-btn main-settings-btn" id="open-settings" title="Open workspace settings">⚙</button>
+</div>
+</header>
+<div class="studio-statusbar"><span id="storage-status">Checking story storage...</span><button id="load-linux-recovery" type="button" class="setting-btn secondary" hidden>Load Linux copy</button><button id="publish-story-recovery" type="button" title="Replace the Linux library with the copy on this device" hidden>Publish browser copy…</button><span id="usage-status">Context not calculated</span><button id="clear-thread-btn" title="Permanently clear selected story">Purge story</button></div>
+<!-- Story switcher floats outside the header so it is never clipped on phones. -->
+<div id="story-quick-menu" class="story-quick-menu hidden" role="menu" aria-label="Story switcher"></div>
+<div id="story-history-overlay" class="story-history-overlay hidden" role="dialog" aria-modal="true" aria-label="Chat History">
+ <section class="story-history-panel">
+  <div class="story-history-head">
+   <div><p class="history-eyebrow">MULTIVERSE RP</p><h2>Chat History</h2><p id="story-history-character">Choose a character to manage their stories</p></div>
+   <button type="button" id="story-history-close" aria-label="Close Chat History" class="story-history-close">×</button>
+  </div>
+  <div class="story-history-toolbar">
+   <button id="story-history-new" type="button" class="story-history-primary">＋ New Story</button>
+   <button id="story-history-import" type="button" class="story-history-action">⇧ Import Story</button>
+   <input type="file" id="story-import-file" class="hidden" accept=".json,.jsonl,application/json,application/x-ndjson,text/plain"/>
+   <div class="story-history-backups-wrap">
+    <button id="story-history-backups" class="story-history-action" type="button" aria-expanded="false">Backups ⌄</button>
+    <div id="story-history-backup-menu" class="story-history-backup-menu hidden">
+     <button id="story-history-export-backup" type="button">Export full backup</button>
+     <button id="story-history-import-backup" type="button">Import full backup</button>
+     <button id="story-history-download-legacy" type="button">Recovery backups</button>
+    </div>
+   </div>
+   <input id="story-history-search" class="story-history-search" type="search" placeholder="Search stories or messages…" aria-label="Search stories or messages"/>
+  </div>
+  <div id="story-history-list" class="story-history-list"></div>
+  <div class="story-history-footer">Stories are stored on your Linux chat server. Changing the selected story never deletes older conversations.</div>
+ </section>
+</div>
+<!-- Character-first landing view; existing stories are only opened by choice. -->
+<main id="character-home" class="character-home hidden" aria-label="Choose a character">
+  <div class="character-home-inner">
+    <header class="home-heading">
+      <span class="home-kicker">MULTIVERSE RP</span>
+      <h1 id="home-title">Choose your character</h1>
+      <p id="home-subtitle">Select a character to resume their last story. If they have none, a new one starts.</p>
+    </header>
+    <div id="home-character-grid" class="home-character-grid"></div>
+  </div>
+</main>
+<!-- COLLAPSIBLE PANELS -->
+
+
+
+<!-- LOCAL/REMOTE MODEL AND TOKEN SETTINGS -->
+
+
+<aside aria-label="Workspace settings" aria-modal="true" class="settings-drawer hidden" id="workspace-panel" role="dialog">
+<header class="drawer-head"><div><span class="drawer-eyebrow">MULTIVERSE STUDIO</span><h2>Workspace settings</h2></div><button aria-label="Close settings" class="icon-btn" id="close-workspace">✕</button></header>
+<div aria-label="Settings categories" class="settings-tab-list" role="tablist">
+<button data-panel-id="persona-panel" role="tab" type="button">Persona</button>
+<button data-panel-id="lore-panel" role="tab" type="button">Lore</button>
+<button data-panel-id="gallery-panel" role="tab" type="button">Gallery</button>
+<button data-panel-id="imagegen-panel" role="tab" type="button">Image Gen</button>
+<button data-panel-id="expressions-panel" role="tab" type="button">Expressions</button>
+<button data-panel-id="an-panel" role="tab" type="button">Notes</button>
+<button data-panel-id="ai-panel" role="tab" type="button">Connection</button>
+<button data-panel-id="sampling-panel" role="tab" type="button">Sampling</button>
+<button data-panel-id="memory-panel" role="tab" type="button">Memory</button>
+<button data-panel-id="appearance-panel" role="tab" type="button">Themes</button>
+<button data-panel-id="voice-panel" role="tab" type="button">Voice</button>
+</div>
+<div class="drawer-content" id="drawer-content"><div class="settings-section hidden" id="persona-panel">
+<div class="max-w-5xl mx-auto flex items-center gap-6">
+<div class="flex flex-col items-center gap-2">
+<div class="relative group cursor-pointer" onclick="document.getElementById('user-avatar-input').click()">
+<img class="w-16 h-16 rounded-2xl object-cover ring-2 ring-blue-500 shadow-lg" id="user-avatar-preview" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=="/>
+<div class="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-[10px] font-bold">Change</div>
+</div>
+<input accept="image/*" class="hidden" id="user-avatar-input" type="file"/>
+</div>
+<div class="flex-grow space-y-3">
+<p class="text-xs font-bold text-blue-400 uppercase">Your Persona Details</p>
+<div class="flex gap-3">
+<input class="w-1/3 p-2 text-sm bg-slate-900 border border-slate-700 rounded-lg outline-none text-white focus:border-blue-500" id="user-name" placeholder="Name..." type="text"/>
+<textarea class="w-2/3 p-2 text-sm bg-slate-900 border border-slate-700 rounded-lg outline-none text-white h-10 focus:border-blue-500" id="user-desc" placeholder="Who are you?"></textarea>
+<button class="px-4 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold transition" id="save-persona">Save</button>
+</div>
+</div>
+</div>
+</div><div class="settings-section hidden" id="lore-panel">
+<div class="max-w-5xl mx-auto flex items-center justify-between mb-3">
+<p class="text-xs font-bold text-emerald-400 uppercase">World Lorebook</p>
+</div>
+<div class="flex items-center justify-between gap-3 mb-2">
+<p class="text-xs text-emerald-300" id="character-book-status">Select a character to inspect its imported lorebook.</p>
+<p id="lore-activation-diagnostics" class="text-xs whitespace-pre-wrap text-slate-400" aria-live="polite">Lore activation details appear after the next reply.</p>
+<div>
+<input accept=".json,application/json" class="hidden" id="lore-import-file" type="file"/>
+<button class="py-1 px-3 bg-emerald-800 hover:bg-emerald-700 rounded text-xs" id="import-lore-btn">Import Lorebook JSON</button>
+</div>
+</div>
+<div class="flex flex-col gap-2 max-h-64 overflow-y-auto mb-4" id="character-lore-list"></div>
+<p class="text-xs font-bold text-slate-400 mb-2">Story memories (Auto-Remember)</p>
+<div class="flex flex-wrap gap-2 max-h-48 overflow-y-auto" id="lore-list"></div>
+</div><div class="settings-section hidden" id="an-panel">
+<div class="max-w-5xl mx-auto space-y-4">
+<div>
+<h3 class="text-xs font-bold text-orange-400 uppercase">Author's Note</h3>
+<p class="setting-note">A story-specific instruction that can be included in the prompt. Turn it off without deleting the text.</p>
+</div>
+<div class="flex flex-wrap items-center gap-3">
+<label class="flex items-center gap-2 text-sm font-semibold cursor-pointer" for="an-enabled">
+<input id="an-enabled" type="checkbox" checked style="width:18px;height:18px;accent-color:#f59e0b"/>
+Enable Author's Note
+</label>
+<span id="an-status" class="text-xs text-orange-300" aria-live="polite">On · every reply</span>
+</div>
+<textarea class="w-full p-3 text-sm bg-slate-900 border border-slate-700 rounded-lg outline-none focus:border-orange-500 text-white" style="min-height:150px" id="author-note" placeholder="e.g. Write in a descriptive style..."></textarea>
+<div class="flex flex-wrap items-end gap-3">
+<div class="flex flex-col gap-1" style="min-width:145px">
+<label class="setting-label" for="an-frequency">Frequency (replies)</label>
+<input class="setting-input" id="an-frequency" type="number" min="0" max="1000" step="1" value="1" inputmode="numeric"/>
+</div>
+<div class="flex flex-col gap-1" style="min-width:110px">
+<label class="setting-label" for="max-tokens">Max reply tokens</label>
+<input class="setting-input" id="max-tokens" type="number" min="128" max="32768" step="1" value="512"/>
+</div>
+<button class="py-2 px-5 bg-orange-600 hover:bg-orange-500 rounded-lg text-sm font-bold transition" id="save-an">Save</button>
+</div>
+<p class="setting-note">Frequency: <strong>0 = off</strong>, <strong>1 = every reply</strong>, <strong>2 = every second reply</strong>, etc. The Enable switch also turns the note off while preserving your frequency and text. Press Save to apply the changes to this story.</p>
+</div>
+</div><div class="settings-section hidden" id="ai-panel">
+<div class="max-w-5xl mx-auto space-y-3">
+<div class="flex justify-between items-center">
+<h3 class="text-sm font-bold text-violet-300">AI Connection &amp; Context Settings</h3>
+<button class="text-slate-300 text-xl" onclick="togglePanel('ai-panel')" title="Close">×</button>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+<div><label class="setting-label" for="cfg-provider">Provider</label>
+<select class="setting-input" id="cfg-provider"><option value="">Choose a provider…</option></select></div>
+<div class="md:col-span-2"><label class="setting-label" for="cfg-base">API base URL</label><input class="setting-input" id="cfg-base" spellcheck="false"/></div>
+<div><label class="setting-label" for="cfg-model">Model ID</label><input class="setting-input" id="cfg-model" list="model-options" placeholder="Enter a model ID or browse models" spellcheck="false"/><datalist id="model-options"></datalist></div>
+<div><label class="setting-label" for="cfg-key">API key or access token</label><input autocomplete="off" class="setting-input" id="cfg-key" placeholder="Enter your provider credential" type="password"/></div>
+<div class="flex flex-col justify-end gap-2"><label class="text-xs text-slate-300"><input class="mr-2" id="cfg-remember" type="checkbox"/>Remember key on this browser</label><span class="setting-note">Browser-stored keys are not secure against other local users or malicious scripts.</span></div>
+<div><label class="setting-label" for="cfg-context">Maximum context tokens</label><input class="setting-input" id="cfg-context" max="1000000" min="4096" step="1024" type="number"/></div>
+<div><label class="setting-label" for="cfg-output">Max Response Length (tokens)</label><input class="setting-input" id="cfg-output" max="32768" min="128" step="128" type="number"/></div>
+<div><label class="setting-label" for="cfg-mem-budget">Memory budget (% of input)</label><input class="setting-input" id="cfg-mem-budget" max="60" min="0" step="5" type="number"/></div>
+<div><label class="setting-label" for="cfg-recent">Recent dialogue messages to preserve in context</label><input class="setting-input" id="cfg-recent" max="80" min="4" step="1" type="number"/></div>
+<div><label class="setting-label" for="cfg-batch">Legacy batch size (not used for exchange memory)</label><input class="setting-input" id="cfg-batch" max="12" min="2" step="1" type="number"/></div>
+<div class="flex items-end"><label class="text-xs text-slate-200"><input class="mr-2" id="cfg-summary" type="checkbox"/>Prepare short summaries in the background</label></div>
+<p class="setting-note md:col-span-3">Stories are saved through your connected Gallery server (port 5003). No separate story save server is needed.</p>
+</div>
+<div class="flex flex-wrap gap-2 items-center">
+<button class="setting-btn" id="cfg-save">Save settings</button>
+<button class="setting-btn secondary" id="cfg-server-load" type="button">Restore settings from Linux</button>
+<button class="setting-btn secondary" id="cfg-models" type="button" aria-controls="model-picker" aria-expanded="false">Browse models</button>
+<button class="setting-btn secondary" id="cfg-test">Test chat API</button>
+<span class="text-xs text-slate-300" id="connection-status"></span>
+</div>
+<p id="cfg-provider-help" class="setting-note"></p>
+<!-- Model picker only updates the Model ID draft. Save settings commits the selected model to Linux. -->
+<div id="model-picker" class="hidden" style="margin-top:10px;padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;background:var(--surface)">
+  <div class="flex flex-wrap items-center justify-between gap-2" style="margin-bottom:10px">
+    <strong style="font-size:13px;color:var(--ink)">Available text models</strong>
+    <button class="setting-btn secondary" id="model-picker-close" type="button" aria-label="Close model browser">Close</button>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-2" style="margin-bottom:10px">
+    <input class="setting-input md:col-span-2" id="model-picker-search" type="search" placeholder="Search GLM, DeepSeek, Qwen…" aria-label="Search available models" autocomplete="off"/>
+    <select class="setting-input" id="model-picker-scope" aria-label="Which models to list">
+      <option value="included">Subscription included only</option>
+      <option value="all">All models — may cost extra</option>
+    </select>
+  </div>
+  <div class="flex flex-wrap items-center gap-2" style="margin-bottom:8px">
+    <button type="button" class="setting-btn secondary" id="model-picker-refresh">Refresh list</button>
+    <span id="model-picker-status" role="status" aria-live="polite" class="setting-note">Choose Browse models to load the list.</span>
+  </div>
+  <div id="model-picker-results" role="list" aria-label="Model results" style="max-height:310px;overflow:auto;display:flex;flex-direction:column;gap:5px"></div>
+  <p class="setting-note" style="margin-top:10px">Choosing a model fills the Model ID field. Click <strong>Save settings</strong> to use it and sync the choice to Linux. The subscription list is provided by NanoGPT; included models can change. For protection against unexpected charges, set your NanoGPT API key to <strong>Subscription only</strong>.</p>
+</div>
+<div class="studio-field" style="margin-top:10px;padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;background:var(--surface)">
+<label style="display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:var(--ink)"><input id="cfg-server-store-key" type="checkbox" style="width:auto"> Save API key on Linux (private file)</label>
+<p class="setting-note" style="margin-top:6px">When the gallery service is connected, <strong>Save settings</strong> saves your API provider, model, server URL, token limits and sampling presets to Linux too. Check the box to save the API key there too. Connection settings are stored outside the website folder. Connecting a new browser with your gallery key restores the settings.</p>
+<p id="cfg-server-status" role="status" style="font-size:12px;color:var(--muted);margin-top:8px">Connect to the Linux gallery service on port 5003 to enable server settings.</p>
+</div>
+<p class="setting-note">Story storage: the Gallery service on port 5003 is the primary save/load location. IndexedDB maintains a local recovery copy when the server is unreachable; the small browser localStorage is no longer used for full stories. Export backups regularly. Check the status in the top bar.</p>
+<p class="setting-note">Named cloud APIs can use your connected Gallery server. Custom and local endpoints may require browser access on their server. Story exports exclude API keys.</p>
+</div>
+</div><div class="settings-section hidden" id="memory-panel">
+<div class="max-w-5xl mx-auto space-y-3">
+<div class="flex items-center justify-between">
+<h3 class="text-sm font-bold text-cyan-300">Conversation Memory (selected story)</h3>
+<button type="button" class="icon-btn" aria-label="Close Conversation Memory" onclick="togglePanel('memory-panel')">×</button>
+</div>
+<p class="setting-note" id="memory-status" role="status"></p>
+<details class="p-3 bg-slate-900 border border-slate-800 rounded-lg">
+  <summary class="cursor-pointer text-sm font-bold text-cyan-300">Summary activity</summary>
+  <p class="setting-note">The latest 12 events for this story in this tab.</p>
+  <pre id="memory-summary-activity" class="text-xs text-slate-300" style="max-height:10rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere" role="log" aria-label="Summary activity" tabindex="0">No summary activity for this story in this tab yet.</pre>
+</details>
+<details class="p-3 bg-slate-900 border border-slate-800 rounded-lg" id="pinned-facts-panel">
+  <summary class="cursor-pointer text-sm font-bold text-cyan-300">Pinned facts<span class="setting-note" id="pinned-facts-count"></span></summary>
+  <form class="space-y-2" id="pinned-facts-form">
+    <p class="text-xs text-slate-300" id="pinned-facts-story">Select a story to add facts.</p>
+    <p class="setting-note" id="pinned-facts-help">Write one pinned fact per line, or use 🧠 in chat for linked facts. Review and edit linked facts below.</p>
+    <textarea class="setting-input w-full" id="pinned-facts-input" aria-label="Pinned facts for this story" aria-describedby="pinned-facts-help" rows="4" disabled></textarea>
+    <div class="flex flex-wrap items-center gap-2">
+      <button class="setting-btn secondary" id="pinned-facts-save" type="submit" disabled>Save pinned facts</button>
+      <span class="setting-note" id="pinned-facts-status" role="status"></span>
+    </div>
+  </form>
+  <div class="space-y-2" id="remembered-facts-list" hidden></div>
+  <p class="setting-note" id="remembered-facts-status" role="status"></p>
+</details>
+<section class="space-y-2" aria-labelledby="rolling-summary-heading">
+  <h4 class="text-sm font-bold text-cyan-300" id="rolling-summary-heading">Rolling summary</h4>
+  <div class="space-y-2 overflow-y-auto" id="memory-list"></div>
+</section>
+<details class="p-3 bg-slate-900 border border-slate-800 rounded-lg" id="memory-advanced">
+  <summary class="cursor-pointer text-sm font-bold text-cyan-300">Advanced</summary>
+  <div class="mt-2 space-y-2">
+    <div class="flex flex-wrap gap-2">
+      <button class="setting-btn secondary" id="memory-backfill" type="button">Backfill next exchange</button>
+      <button class="setting-btn secondary" id="memory-compact" type="button" disabled>Compact summary</button>
+      <button class="setting-btn secondary" id="memory-backup-summary" type="button" disabled>Back up summary</button>
+      <button class="setting-btn secondary" id="memory-recover-summary" type="button" disabled>Restore summary from file</button>
+      <input type="file" id="memory-recovery-file" accept=".json,application/json" hidden>
+      <button class="setting-btn secondary" id="auto-mem-btn" type="button">Auto-Remember</button>
+    </div>
+    <p class="setting-note">Auto-Remember adds facts from recent dialogue to this story’s lorebook.</p>
+    <label class="text-xs text-cyan-300"><input type="checkbox" id="memory-auto-compact" aria-describedby="memory-auto-compact-help" disabled> Automatically compact this story’s summary</label>
+    <p class="setting-note" id="memory-auto-compact-help">With automatic summaries enabled, checks for compaction after 10 summarised exchanges.</p>
+    <div class="p-3 bg-slate-900 border border-slate-800 rounded-lg space-y-2" id="memory-summary-output-controls">
+      <div class="flex items-center justify-between gap-3">
+        <label class="text-xs text-cyan-300" for="memory-summary-output-limit">Memory summariser output limit</label>
+        <output class="text-sm text-slate-200" id="memory-summary-output-value" for="memory-summary-output-limit">8,192 tokens</output>
+      </div>
+      <input type="range" id="memory-summary-output-limit" min="1024" max="24576" step="256" value="8192" style="width:100%;display:block;accent-color:#22d3ee" aria-label="Memory summariser output limit in tokens"/>
+      <p class="setting-note">Applies to rolling summaries and compaction, not normal RP replies or Semantic Recall. Saves automatically to your connected Linux Gallery settings when you release the slider.</p>
+      <p class="setting-note" id="memory-summary-output-status" role="status" aria-live="polite">Checking Linux settings…</p>
+    </div>
+    <div class="p-3 bg-slate-900 border border-slate-800 rounded-lg space-y-2" id="vector-memory-controls">
+      <div class="flex flex-wrap gap-3 items-center justify-between"><label class="text-xs text-cyan-300"><input type="checkbox" id="vector-enabled" checked/> Semantic recall from older messages</label><button type="button" class="setting-btn secondary" id="vector-reindex">Rebuild index</button></div>
+      <p class="setting-note" id="vector-status" role="status">Checking local embedding index…</p>
+      <label class="text-xs text-slate-300" for="vector-budget">Maximum retrieved context tokens: <input type="number" id="vector-budget" min="0" max="2400" step="100" value="700" class="setting-input" style="width:85px;display:inline-block"/></label>
+      <pre id="vector-diagnostics" class="text-xs text-slate-400 whitespace-pre-wrap" style="max-height:160px;overflow:auto">No semantic retrieval requested yet.</pre>
+    </div>
+    <p class="setting-note" id="memory-summary-diagnostics"></p>
+  </div>
+</details>
+</div>
+</div>
+<section class="settings-section hidden" id="expressions-panel" aria-label="Character expression packs">
+  <h3 class="section-title">Character Expressions</h3>
+  <p class="expr-panel-info">Each character can have a ZIP containing named emotion portraits (such as neutral.png, joy.png and anger.png). The pack is saved to Linux under char/&lt;character name&gt;/expressions/ and is not part of your chat history.</p>
+  <div class="expr-toolbar">
+    <input type="file" accept=".zip,application/zip" id="expr-zip-input" class="hidden"/>
+    <button type="button" class="expr-action primary" id="expr-zip-button">⇧ Import expression ZIP</button>
+    <button type="button" class="expr-action" id="expr-refresh">Refresh</button>
+    <button type="button" class="expr-action danger" id="expr-remove">Remove pack</button>
+  </div>
+  <p class="expr-panel-info" id="expr-status" role="status" aria-live="polite">Select a character to manage their expressions.</p>
+  <label class="expr-label" for="expr-mode">Chat expression mode</label>
+  <select class="expr-select" id="expr-mode">
+    <option value="auto">Automatic — match moods from the message text (experimental)</option>
+    <option value="manual">Manual — use the selected expression</option>
+    <option value="off">Off — use the normal character portrait</option>
+  </select>
+  <p class="expr-panel-info" style="margin-top:8px">Automatic mode uses local text cues, without extra API calls. Choose an expression below to switch to Manual mode.</p>
+  <div id="expr-grid" class="expr-grid"></div>
+</section>
+<section class="settings-section hidden" id="imagegen-panel" aria-label="ComfyUI Image Generation">
+<h3 class="section-title">ComfyUI Image Generation</h3>
+<p class="comfy-help">Chat shortcuts: /sd scene = current story scene; /sd face (or /sd portrait) = the character’s current expression and surroundings in a close-up. These use one extra request to your selected chat model to describe the last AI reply before generating. /sd followed by your own description still uses it directly. The profile picture supplies identity only. Images save to Gallery, never automatically into the story.</p>
+<div class="comfy-card">
+<label>ComfyUI server URL<input id="comfy-url" type="url" spellcheck="false"></label>
+<label>ComfyUI API workflow JSON<input id="comfy-workflow-file" type="file" accept=".json,application/json"></label>
+<p id="comfy-workflow-info" class="comfy-help">Import a ComfyUI API-format workflow</p>
+<div class="comfy-actions"><button type="button" id="comfy-save">Save connection &amp; workflow</button><button type="button" id="comfy-test" class="secondary">Test server</button></div>
+<p id="comfy-status" class="comfy-panel-status" role="status">Save settings before generating.</p>
+</div>
+<div class="comfy-card">
+<label>Image prompt<textarea id="comfy-prompt" rows="4" placeholder="Describe the scene or portrait…"></textarea></label>
+<label>Image size preset<select id="comfy-size-preset"><option value="square" selected>Square · 1024 × 1024</option><option value="portrait">Portrait · 768 × 1152</option><option value="portrait-tall">Tall portrait · 768 × 1344</option><option value="landscape">Landscape · 1152 × 768</option><option value="widescreen">Widescreen 16:9 · 1536 × 864</option><option value="vertical">Vertical 9:16 · 864 × 1536</option><option value="standard">Standard 4:3 · 1152 × 864</option><option value="custom">Custom size</option></select></label>
+<div class="comfy-two comfy-size-controls"><label>Width <output id="comfy-width-value" for="comfy-width">1024 px</output><input id="comfy-width" type="range" min="256" max="2048" step="32" value="1024"></label><label>Height <output id="comfy-height-value" for="comfy-height">1024 px</output><input id="comfy-height" type="range" min="256" max="2048" step="32" value="1024"></label></div>
+<p class="comfy-help">Choose a preset or fine-tune the sliders. Values are passed to your existing ComfyUI workflow.</p>
+<label>Seed (0 = random)<input id="comfy-seed" type="number" min="0" value="0"></label>
+<div class="comfy-actions"><button type="button" id="comfy-generate">Generate to Gallery</button><button type="button" id="comfy-open-gallery" class="secondary">Open Gallery</button></div>
+<p class="comfy-panel-status" id="comfy-job-status" role="status"></p>
+</div></section>
+<section class="settings-section hidden" id="gallery-panel" aria-label="Character gallery">
+  <h3 class="section-title">Character Gallery</h3>
+  <p class="gallery-hint">Pictures and MP4 clips for each character, stored separately from stories and never sent to the model.</p>
+  <div class="gallery-toolbar">
+    <input id="gallery-upload-input" class="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,.mp4" multiple>
+    <button class="setting-btn" id="gallery-add" type="button">＋ Add media</button>
+    <button class="setting-btn secondary" id="gallery-refresh" type="button">Refresh</button>
+<button class="setting-btn secondary" id="gallery-comfy-generate" type="button">✦ Generate Image</button>
+    <span id="gallery-count" class="setting-note">Select a character</span>
+  </div>
+  <div id="gallery-status" class="gallery-hint" role="status" aria-live="polite">Photos and clips are stored separately from your conversations.</div>
+  <div id="gallery-grid" class="gallery-grid"><div class="gallery-empty">Select a character to view their pictures.</div></div>
+  <details class="gallery-settings" id="gallery-server-settings">
+    <summary>Linux character gallery connection</summary>
+    <p class="gallery-hint">Image storage: /var/www/html/char/Character Name/. The Gallery and story save service both run on port 5003. The first image upload creates the character folder automatically.</p>
+    <div class="gallery-fields">
+      <label>Gallery server URL <input id="gallery-server-url" type="url" spellcheck="false"></label>
+      <label>Gallery access key <input id="gallery-server-token" type="password" autocomplete="off" spellcheck="false"></label>
+      <label><input id="gallery-remember-token" type="checkbox"> Remember Gallery access on this browser</label>
+    </div>
+    <div class="gallery-toolbar">
+      <button class="setting-btn" id="gallery-connect" type="button">Test and connect</button>
+      <button class="setting-btn secondary" id="gallery-local-only" type="button">Use local only</button>
+      <button class="setting-btn secondary" id="gallery-sync" type="button">Copy local photos to Linux</button>
+    </div>
+    <p class="gallery-hint">Images uploaded while connected are saved under char/&lt;character name&gt;/ on Linux. Images imported before connecting may remain in this browser; use Copy local photos to Linux.</p>
+  </details>
+  <details class="gallery-settings" id="linux-full-backup-settings">
+    <summary>Linux — Backup Everything / Restore Everything</summary>
+    <p class="gallery-hint">Backup downloads one ZIP with the Apache web root, all character Galleries and videos, complete stories, private settings, backgrounds and recovery instructions. Keep it private: it contains personal data and credentials.</p>
+    <div class="gallery-fields"><label>Backup access key <input id="linux-full-backup-key" type="password" autocomplete="off" spellcheck="false"></label></div>
+    <p class="gallery-hint">Use the separate backup key provisioned on the server.</p>
+    <div class="gallery-toolbar">
+      <button class="setting-btn" id="linux-full-backup" type="button">Backup Everything</button>
+      <button class="setting-btn secondary" id="linux-full-restore" type="button">Prepare Restore</button>
+      <button class="setting-btn secondary" id="linux-full-restore-prefs" type="button">Apply Browser Preferences</button>
+      <input id="linux-full-restore-file" type="file" accept=".zip,application/zip" hidden>
+    </div>
+    <p class="gallery-hint">Restore verifies and uploads the selected ZIP, but requires one sudo command in DietPi to apply it safely. Current files are backed up before replacement.</p>
+    <p id="linux-full-backup-status" class="gallery-hint" role="status" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+  </details>
+</section>
+<section class="settings-section hidden" id="sampling-panel">
+<h3 class="section-title">Generation controls</h3>
+<p class="setting-note">Model Default omits optional sampling values. Enable parameters individually only when your provider and model support them. Saved independently per model.</p>
+<div class="studio-field"><label class="setting-label" for="sampling-preset">Sampling preset</label>
+<select class="setting-input" id="sampling-preset">
+<option value="default">Model Default — recommended</option>
+<optgroup label="General"><option value="balanced">Balanced</option><option value="creative">Creative roleplay</option><option value="precise">More focused</option></optgroup>
+<optgroup label="Model family presets"><option value="glm53flash">GLM 5.3 Flash Uncensored — RP starting point</option><option value="gemma4">Gemma 4 / Dark Germistry — base-model values</option><option value="qwen3instruct">Qwen3 — non-thinking</option><option value="qwen3thinking">Qwen3 — thinking</option><option value="kimi">Kimi K2.x — balanced starting point</option><option value="deepseek">DeepSeek — balanced starting point</option><option value="llama">Llama 3.x / 4 — creative starting point</option></optgroup>
+<option value="manual">Manual / Custom</option></select>
+<p class="setting-note" id="sampling-preset-help" aria-live="polite">Use model defaults if you're unsure. Presets are editable per model.</p>
+<button class="setting-btn secondary" id="sampling-auto" type="button">Suggest preset for selected model</button>
+</div>
+<div class="studio-field sampling-response-limit">
+<label class="setting-label" for="sampling-max-output">Max Response Length (tokens)</label>
+<input class="setting-input" id="sampling-max-output" type="number" min="128" max="32768" step="1" inputmode="numeric" aria-describedby="sampling-output-help" />
+<p class="setting-note" id="sampling-output-help">Maximum tokens generated in one AI reply. Enter 6000 for up to 6000 tokens. This also reserves space in your context budget; the model may stop sooner.</p>
+</div>
+<div class="studio-field" hidden>
+<label class="setting-label" for="sampling-reasoning-effort">RP reasoning effort</label>
+<select class="setting-input" id="sampling-reasoning-effort" aria-describedby="sampling-reasoning-help">
+<option value="">Provider default</option><option value="none">Off</option><option value="low">Low</option><option value="high">High</option><option value="max">Max</option>
+</select>
+<p class="setting-note" id="sampling-reasoning-help">Applies to NanoGPT roleplay replies. Available levels depend on the model and route.</p>
+</div>
+<div class="studio-field" id="sampling-prompt-caching-row" hidden>
+<label class="setting-label" for="sampling-prompt-caching"><input id="sampling-prompt-caching" type="checkbox" aria-describedby="sampling-prompt-caching-help"> Use paid cache-capable routing</label>
+<p class="setting-note" id="sampling-prompt-caching-help">NanoGPT can bill these replies to your balance. Automatic routing can still cache eligible requests with this setting off.</p>
+</div>
+<div class="sampling-controls" id="sampling-controls"></div>
+<div class="sampling-bottom"><label class="toggle-row"><input id="sampling-advanced-api" type="checkbox"/><span><strong>Send advanced sampling to cloud APIs</strong><small>Top K, Min P, repetition penalty and Top A are enabled for local servers by default. Cloud APIs may reject them; opt in to send them there.</small></span></label><label class="toggle-row"><input checked="" id="sampling-stream" type="checkbox"/><span><strong>Streaming responses</strong><small>Show text while the model generates it</small></span></label>
+<div class="sampling-actions"><button class="setting-btn" id="sampling-save">Save model sampling</button><button class="setting-btn secondary" id="sampling-reset">Reset to model defaults</button></div>
+<span class="setting-note" id="sampling-status"></span></div>
+</section><section class="settings-section hidden" id="voice-panel">
+<h3 class="section-title">Read replies aloud</h3>
+<div class="voice-fields">
+<label class="studio-field"><span class="setting-label">Provider</span><select id="voice-provider" class="setting-input"><option value="system">System voices</option><option value="local">Local speech API</option><option value="hosted">Hosted speech API</option></select></label>
+<label class="studio-field"><span class="setting-label">Read</span><select id="voice-mode" class="setting-input"><option value="full">Full reply</option><option value="dialogue">Dialogue only</option></select></label>
+</div>
+<p class="setting-note" id="voice-character-name"></p>
+<div class="voice-fields" id="voice-system">
+<label class="studio-field"><span class="setting-label">Default voice</span><select id="voice-system-default" class="setting-input"></select></label>
+<label class="studio-field"><span class="setting-label">Character voice</span><select id="voice-character-system" class="setting-input"></select></label>
+</div>
+<div id="voice-api" hidden>
+<p class="setting-note">Use an OpenAI-compatible speech endpoint. Your browser needs access to the server. Hosted speech receives the text you play.</p>
+<div class="voice-fields">
+<label class="studio-field"><span class="setting-label">Speech server URL</span><input id="voice-endpoint" class="setting-input" type="url" inputmode="url" spellcheck="false"/></label>
+<div class="studio-field">
+<label id="voice-model-label" class="setting-label" for="voice-model">Model</label>
+<select id="voice-hosted-model" class="setting-input" hidden></select>
+<input id="voice-model" class="setting-input" placeholder="Speech model ID" spellcheck="false"/>
+</div>
+<div class="studio-field">
+<label id="voice-api-default-label" class="setting-label" for="voice-api-default">Default voice</label>
+<select id="voice-hosted-default-voice" class="setting-input" hidden></select>
+<input id="voice-api-default" class="setting-input" placeholder="Voice ID or template"/>
+</div>
+<div class="studio-field">
+<label id="voice-character-api-label" class="setting-label" for="voice-character-api">Character voice</label>
+<select id="voice-hosted-character-voice" class="setting-input" hidden></select>
+<input id="voice-character-api" class="setting-input" placeholder="Use default voice"/>
+</div>
+<label class="studio-field"><span class="setting-label">API key for this session</span><input id="voice-key" class="setting-input" type="password" autocomplete="off" placeholder="If your server requires one"/></label>
+</div></div>
+<div class="studio-field voice-speed">
+<label for="voice-speed" class="setting-label">Playback speed <span id="voice-speed-value" aria-hidden="true">1.00×</span></label>
+<input id="voice-speed" type="range" min="0.5" max="2" step="0.05" value="1"/>
+</div>
+<label class="toggle-row"><input type="checkbox" id="voice-autoplay"/><span><strong>Read new replies automatically</strong><small>Uses the selected voice provider when a new reply finishes.</small></span></label>
+<div class="voice-actions"><button type="button" class="setting-btn" id="voice-save">Save voice settings</button><button type="button" class="setting-btn secondary" id="voice-test">Test voice</button></div>
+<p id="voice-status" class="setting-note" role="status"></p>
+</section><section class="settings-section hidden" id="appearance-panel">
+<h3 class="section-title">Make it yours</h3><p class="setting-note">Themes, portrait size and reading width apply on this browser and don't change your stories or Linux storage.</p>
+<p class="setting-label">Colour theme</p><div class="theme-options" id="theme-options"></div>
+<section class="rp-background-settings" aria-label="Custom theme background">
+<h3 class="section-title">Custom background</h3>
+<p class="setting-note">Upload a JPG, PNG or WebP (up to 12 MB). Each theme can have its own background, saved on the server and shared across your devices.</p>
+<div class="studio-field"><label class="setting-label" for="rp-bg-file">Background for current theme</label><input type="file" id="rp-bg-file" accept="image/jpeg,image/png,image/webp" class="setting-input"></div>
+<div class="rp-bg-fields">
+<label><span class="setting-label">Fit</span><select id="rp-bg-fit" class="setting-input"><option value="cover">Cover</option><option value="contain">Contain</option><option value="stretch">Stretch</option><option value="tile">Tile</option></select></label>
+<label><span class="setting-label">Position</span><select id="rp-bg-position" class="setting-input"><option value="center">Centre</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option></select></label>
+<label><span class="setting-label">Dim <output id="rp-bg-dim-value">25%</output></span><input id="rp-bg-dim" type="range" min="0" max="85" value="25"></label>
+<label><span class="setting-label">Blur <output id="rp-bg-blur-value">0px</output></span><input id="rp-bg-blur" type="range" min="0" max="20" value="0"></label>
+</div><div class="rp-bg-actions"><button id="rp-bg-save" type="button">Save settings</button><button id="rp-bg-remove" type="button">Remove background</button></div>
+<p id="rp-bg-status" role="status" class="setting-note">Loading server background settings…</p>
+</section>
+
+<div class="studio-field"><label class="setting-label" for="ui-portrait-size">Character portrait size</label>
+<select class="setting-input" id="ui-portrait-size"><option value="compact">Compact</option><option value="regular">Regular</option><option value="large">Large</option><option value="xl">Extra large</option><option value="hero">Hero</option></select></div>
+<div class="studio-field"><label class="setting-label" for="ui-chat-width">Chat reading width</label>
+<select class="setting-input" id="ui-chat-width"><option value="comfortable">Comfortable</option><option value="wide">Wide</option><option value="full">Maximum</option></select></div>
+<div class="studio-field"><label class="setting-label" for="ui-font-size">Chat text size</label>
+<select class="setting-input" id="ui-font-size"><option value="tiny">Extra small</option><option value="small">Small</option><option value="regular">Regular</option><option value="large">Large</option><option value="xl">Extra large</option></select></div>
+<div class="rp-type-settings" id="rp-type-settings"><h3 class="section-title">Story typography</h3><p class="setting-note">Choose fonts and text colours independently. Changes preview immediately, apply on this browser, and never change saved story text.</p><div class="rp-type-controls"><div class="rp-type-control"><label class="setting-label" for="rp-type-font-narration">Narration</label><div class="rp-type-fields"><select id="rp-type-font-narration" class="setting-input" aria-label="Narration font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select><label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-narration" aria-label="Narration font colour" value="#ffffff"></label><button type="button" class="rp-type-theme-btn" id="rp-type-theme-narration" title="Use theme colour for Narration">Theme</button></div></div><div class="rp-type-control"><label class="setting-label" for="rp-type-font-dialogue">Spoken dialogue</label><div class="rp-type-fields"><select id="rp-type-font-dialogue" class="setting-input" aria-label="Spoken dialogue font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select><label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-dialogue" aria-label="Spoken dialogue font colour" value="#ffffff"></label><button type="button" class="rp-type-theme-btn" id="rp-type-theme-dialogue" title="Use theme colour for Spoken dialogue">Theme</button></div></div><div class="rp-type-control"><label class="setting-label" for="rp-type-font-quote">Double-quoted speech</label><div class="rp-type-fields"><select id="rp-type-font-quote" class="setting-input" aria-label="Double-quoted speech font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select><label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-quote" aria-label="Double-quoted speech font colour" value="#ffffff"></label><button type="button" class="rp-type-theme-btn" id="rp-type-theme-quote" title="Use theme colour for Double-quoted speech">Theme</button></div></div><div class="rp-type-control"><label class="setting-label" for="rp-type-font-texting">Text messages</label><div class="rp-type-fields"><select id="rp-type-font-texting" class="setting-input" aria-label="Text messages font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select><label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-texting" aria-label="Text messages font colour" value="#ffffff"></label><button type="button" class="rp-type-theme-btn" id="rp-type-theme-texting" title="Use theme colour for Text messages">Theme</button></div></div><div class="rp-type-control"><label class="setting-label" for="rp-type-font-user">Your messages</label><div class="rp-type-fields"><select id="rp-type-font-user" class="setting-input" aria-label="Your messages font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select><label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-user" aria-label="Your messages font colour" value="#ffffff"></label><button type="button" class="rp-type-theme-btn" id="rp-type-theme-user" title="Use theme colour for Your messages">Theme</button></div></div>
+<div class="rp-type-control">
+<label class="setting-label" for="rp-type-font-toolbar">Top bar</label>
+<div class="rp-type-fields">
+<select id="rp-type-font-toolbar" class="setting-input" aria-label="Top bar font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select>
+<select id="rp-type-size-toolbar" class="setting-input" aria-label="Top bar text size"><option value="default">Theme size</option><option value="small">Small</option><option value="regular">Regular</option><option value="large">Large</option><option value="extra-large">Extra large</option></select>
+<label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-toolbar" aria-label="Top bar text colour"></label>
+<button type="button" class="rp-type-theme-btn" id="rp-type-theme-toolbar" title="Use theme colour for top bar text">Theme</button>
+</div></div>
+<div class="rp-type-control">
+<label class="setting-label" for="rp-type-font-composer">Composer</label>
+<div class="rp-type-fields">
+<select id="rp-type-font-composer" class="setting-input" aria-label="Composer font"><option value="default">Current style</option><option value="system">System sans-serif</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="palatino">Palatino</option><option value="courier">Courier New</option></select>
+<select id="rp-type-size-composer" class="setting-input" aria-label="Composer text size"><option value="default">Theme size</option><option value="small">Small</option><option value="regular">Regular</option><option value="large">Large</option><option value="extra-large">Extra large</option></select>
+<label class="rp-colour-label">Colour <input type="color" id="rp-type-colour-composer" aria-label="Composer text colour"></label>
+<button type="button" class="rp-type-theme-btn" id="rp-type-theme-composer" title="Use theme colour for composer text">Theme</button>
+</div></div>
+</div><div class="rp-type-preview"><div class="rp-type-preview-title">Live preview</div><div class="rp-preview-narration">A quiet morning. She watches the rain through the window.</div><div class="rp-preview-dialogue">Cass: We need to talk about Thursday.</div><div class="rp-preview-quote">“I meant every word I said.”</div><div class="rp-preview-texting">Cass: Thursday. Seven o’clock. I’ll be there.</div><div class="rp-preview-user">I thought you were coming tomorrow.</div></div><button type="button" id="rp-type-reset" class="setting-btn secondary">Restore typography defaults</button></div>
+<div class="rp-bubble-settings" id="rp-bubble-settings">
+<h3 class="section-title">Chat bubble customisation</h3>
+<p class="setting-note">Style your character's bubbles and your own independently. Leave anything on Theme default to keep your current look. These settings stay on this browser.</p>
+<div class="rp-bubble-card"><h4>Character bubbles</h4><div class="rp-bubble-grid"><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-bg">Background colour</label><div class="rp-bubble-colour"><input type="color" id="rp-bubble-character-bg" aria-label="Character bubbles Background colour"><button type="button" data-rp-bubble-reset="character:bg" aria-label="Use theme background colour">Theme</button></div></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-text">Text colour</label><div class="rp-bubble-colour"><input type="color" id="rp-bubble-character-text" aria-label="Character bubbles Text colour"><button type="button" data-rp-bubble-reset="character:text" aria-label="Use theme text colour">Theme</button></div></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-border">Border colour</label><div class="rp-bubble-colour"><input type="color" id="rp-bubble-character-border" aria-label="Character bubbles Border colour"><button type="button" data-rp-bubble-reset="character:border" aria-label="Use theme border colour">Theme</button></div></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-shape">Bubble shape</label><select class="setting-input" id="rp-bubble-character-shape"><option value="theme">Theme default</option><option value="square">Square</option><option value="soft">Soft corners</option><option value="rounded">Rounded</option><option value="pill">Pill</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-style">Visual style</label><select class="setting-input" id="rp-bubble-character-style"><option value="theme">Theme default</option><option value="flat">Flat</option><option value="outlined">Outlined</option><option value="glass">Glass</option><option value="gradient">Gradient</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-borderWidth">Border thickness</label><select class="setting-input" id="rp-bubble-character-borderWidth"><option value="theme">Theme default</option><option value="0">None</option><option value="1">Thin · 1px</option><option value="2">Medium · 2px</option><option value="3">Thick · 3px</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-shadow">Shadow</label><select class="setting-input" id="rp-bubble-character-shadow"><option value="theme">Theme default</option><option value="none">None</option><option value="soft">Subtle</option><option value="strong">Pronounced</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-character-padding">Padding</label><select class="setting-input" id="rp-bubble-character-padding"><option value="theme">Theme default</option><option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option></select></div></div></div><div class="rp-bubble-card"><h4>Your bubbles</h4><div class="rp-bubble-grid"><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-bg">Background colour</label><div class="rp-bubble-colour"><input type="color" id="rp-bubble-user-bg" aria-label="Your bubbles Background colour"><button type="button" data-rp-bubble-reset="user:bg" aria-label="Use theme background colour">Theme</button></div></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-text">Text colour</label><div class="rp-bubble-colour"><input type="color" id="rp-bubble-user-text" aria-label="Your bubbles Text colour"><button type="button" data-rp-bubble-reset="user:text" aria-label="Use theme text colour">Theme</button></div></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-border">Border colour</label><div class="rp-bubble-colour"><input type="color" id="rp-bubble-user-border" aria-label="Your bubbles Border colour"><button type="button" data-rp-bubble-reset="user:border" aria-label="Use theme border colour">Theme</button></div></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-shape">Bubble shape</label><select class="setting-input" id="rp-bubble-user-shape"><option value="theme">Theme default</option><option value="square">Square</option><option value="soft">Soft corners</option><option value="rounded">Rounded</option><option value="pill">Pill</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-style">Visual style</label><select class="setting-input" id="rp-bubble-user-style"><option value="theme">Theme default</option><option value="flat">Flat</option><option value="outlined">Outlined</option><option value="glass">Glass</option><option value="gradient">Gradient</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-borderWidth">Border thickness</label><select class="setting-input" id="rp-bubble-user-borderWidth"><option value="theme">Theme default</option><option value="0">None</option><option value="1">Thin · 1px</option><option value="2">Medium · 2px</option><option value="3">Thick · 3px</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-shadow">Shadow</label><select class="setting-input" id="rp-bubble-user-shadow"><option value="theme">Theme default</option><option value="none">None</option><option value="soft">Subtle</option><option value="strong">Pronounced</option></select></div><div class="rp-bubble-field"><label class="setting-label" for="rp-bubble-user-padding">Padding</label><select class="setting-input" id="rp-bubble-user-padding"><option value="theme">Theme default</option><option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option></select></div></div></div><div class="rp-bubble-previews" aria-label="Live chat bubble preview">
+<div class="rp-bubble-preview-heading">Live preview</div>
+<div class="rp-bubble-demo character" id="rp-bubble-preview-character">Cass: Thursday at seven. I'll be there.</div>
+<div class="rp-bubble-demo user" id="rp-bubble-preview-user">I'll leave the music room unlocked.</div>
+</div>
+<div class="rp-bubble-actions"><button type="button" class="setting-btn secondary" id="rp-bubble-reset-all">Restore both bubble defaults</button></div>
+</div>
+</section></div>
+</aside><div aria-hidden="true" class="settings-backdrop hidden" id="settings-backdrop"></div><div id="story-context-bar"><span class="context-indicator"></span> <span id="story-context-text">Your story, uninterrupted.</span></div><div class="studio-chat" id="chat-window"></div>
+<div class="studio-composer">
+<div id="comfy-chat-progress" class="comfy-chat-progress hidden" role="status" aria-live="polite" aria-atomic="true">
+<div class="comfy-chat-progress-top"><span class="comfy-chat-spinner" aria-hidden="true"></span><span id="comfy-chat-progress-text">Preparing image generation…</span><button id="comfy-chat-progress-dismiss" class="comfy-progress-dismiss" type="button" aria-label="Dismiss image generation status">✕</button></div>
+<div class="comfy-chat-progress-track" aria-hidden="true"><div id="comfy-chat-progress-bar" class="comfy-chat-progress-bar"></div></div>
+</div>
+
+<section id="emoji-picker" class="hidden" aria-label="Emoji picker">
+<input id="emoji-search" type="search" placeholder="Search emojis…" aria-label="Search emojis" autocomplete="off" />
+<div id="emoji-categories" role="group" aria-label="Emoji categories"></div>
+<div id="emoji-results" aria-label="Choose an emoji"></div>
+</section>
+
+<p id="voice-playback-status" role="status"></p>
+<p id="composer-draft-status" role="status" aria-live="polite"></p>
+<div class="max-w-4xl mx-auto flex gap-4 items-end">
+<button type="button" id="composer-author-note" class="composer-note-button" title="Open story Author's Note" aria-label="Open story Author's Note">✎<span class="composer-note-caption">AN</span></button>
+<button type="button" id="composer-global-notes" class="composer-note-button" title="Open global personal notes" aria-label="Open global personal notes">▤<span class="composer-note-caption">Notes</span></button>
+<div class="flex-grow relative">
+<textarea class="w-full p-4 pr-12 bg-slate-900 border border-slate-700 rounded-2xl outline-none focus:border-blue-500 transition text-white resize-none shadow-2xl" id="user-input" aria-label="Write a message" placeholder="Write a message…" rows="1"></textarea>
+</div>
+<button type="button" id="composer-player-draft" class="composer-note-button" title="Draft a reply as your persona" aria-label="Draft a reply as your persona" disabled><span aria-hidden="true">✦</span><span class="composer-note-caption">Draft</span></button>
+<button type="button" id="emoji-button" aria-label="Insert emoji" aria-expanded="false" aria-controls="emoji-picker" title="Insert emoji">😊</button>
+<button type="button" aria-label="Send your message" title="Send your message" id="send-btn">▶</button>
+</div>
+</div>
+<div id="global-notes-modal" class="global-notes-modal hidden" role="dialog" aria-modal="true" aria-labelledby="global-notes-heading">
+  <div class="global-notes-sheet">
+    <div class="global-notes-head"><strong id="global-notes-heading">Global personal notes</strong><button type="button" id="global-notes-close" aria-label="Close notes">✕</button></div>
+    <p>Notes are shared across stories. Use Add to Author’s Note to draft a copy for the current story.</p>
+    <div class="global-notes-tabs" id="global-notes-tabs" role="tablist" aria-label="Personal note tabs"></div>
+    <div class="global-notes-tab-tools"><button type="button" id="global-notes-rename">Rename tab</button><button type="button" id="global-notes-delete">Delete tab</button><button type="button" id="global-notes-add-to-author-note" disabled>Add to Author’s Note</button></div>
+    <textarea id="global-notes-text" aria-label="Global personal notes" placeholder="Things you want to remember…"></textarea>
+    <div class="global-notes-actions"><span id="global-notes-status" role="status"></span><button type="button" id="global-notes-cancel">Cancel</button><button type="button" id="global-notes-save">Save notes</button></div>
+  </div>
+</div>
+<div id="reply-edit-modal" class="global-notes-modal hidden" role="dialog" aria-modal="true" aria-labelledby="reply-edit-heading">
+  <form id="reply-edit-form" class="global-notes-sheet" style="max-height:100%;overflow:auto">
+    <div class="global-notes-head"><strong id="reply-edit-heading">Edit reply</strong><button type="button" id="reply-edit-close" aria-label="Close reply editor">✕</button></div>
+    <textarea id="reply-edit-text" class="setting-input" aria-label="Reply text" rows="8" style="width:100%;height:min(260px,45dvh);min-height:64px;resize:vertical"></textarea>
+    <div class="global-notes-actions"><span id="reply-edit-status" role="status"></span><button type="button" id="reply-edit-cancel">Cancel</button><button type="submit" id="reply-edit-save">Save edit</button></div>
+  </form>
+</div>
+<div id="author-note-modal" class="global-notes-modal hidden" role="dialog" aria-modal="true" aria-labelledby="author-note-modal-heading">
+  <div class="global-notes-sheet" style="max-height:100%;overflow:auto">
+    <div class="global-notes-head"><strong id="author-note-modal-heading">Story Author's Note</strong><button type="button" id="author-note-modal-close" aria-label="Close Author's Note">✕</button></div>
+    <p>The note follows its reply frequency. The response language applies to every reply in this story.</p>
+    <div class="author-note-toggle">
+      <label for="author-note-modal-enabled"><input id="author-note-modal-enabled" type="checkbox" checked/>Enable Author's Note</label>
+      <span id="author-note-modal-status" class="text-xs text-orange-300" aria-live="polite">On · every reply</span>
+    </div>
+    <div class="author-note-toggle">
+      <label for="story-roleplay-fidelity"><input id="story-roleplay-fidelity" type="checkbox" checked/>Roleplay fidelity</label>
+    </div>
+    <textarea id="author-note-modal-text" aria-label="Story Author's Note" placeholder="e.g. Write in a descriptive style…"></textarea>
+    <div class="author-note-tools">
+      <div class="setting-block">
+        <label class="setting-label" for="story-reply-language">AI response language</label>
+        <select class="setting-input" id="story-reply-language"><option value="">Auto</option></select>
+      </div>
+      <div class="setting-block">
+        <label class="setting-label" for="author-note-modal-frequency">Frequency (replies)</label>
+        <input class="setting-input" id="author-note-modal-frequency" type="number" min="0" max="1000" step="1" value="1" inputmode="numeric"/>
+      </div>
+      <div class="setting-block" style="min-width:120px;flex:0 1 150px">
+        <label class="setting-label" for="author-note-modal-max-tokens">Max reply tokens</label>
+        <input class="setting-input" id="author-note-modal-max-tokens" type="number" min="128" max="32768" step="1" value="512" inputmode="numeric"/>
+      </div>
+    </div>
+    <div class="global-notes-actions"><span id="author-note-modal-save-status" role="status"></span><button type="button" id="author-note-modal-cancel">Cancel</button><button type="button" id="author-note-modal-save">Save</button></div>
+  </div>
+</div>
+</div>
+<aside id="gallery-rail" class="gallery-rail hidden" aria-label="Character media gallery" aria-hidden="true">
+  <header class="gallery-rail-head">
+    <div><span class="gallery-rail-kicker">CHARACTER MEDIA</span><h2 id="gallery-rail-name">Gallery</h2></div>
+    <button id="gallery-rail-close" type="button" class="icon-btn" aria-label="Close gallery">✕</button>
+  </header>
+  <div class="gallery-rail-controls">
+    <button id="gallery-rail-add" type="button" class="setting-btn">＋ Add media</button>
+    <button id="gallery-rail-refresh" type="button" class="setting-btn secondary">Refresh</button>
+    <button id="gallery-rail-configure" type="button" class="setting-btn secondary">⚙ Connection</button>
+  </div>
+  <p id="gallery-rail-status" class="gallery-hint" role="status" aria-live="polite">Select a character to browse photos and clips.</p>
+  <div id="gallery-rail-grid" class="gallery-grid gallery-rail-grid"><div class="gallery-empty">Select a character.</div></div>
+</aside>
+<nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
+<button type="button" data-mobile-tab="chat" aria-current="page"><span class="mobile-nav-icon">▣</span><span>Chat</span></button>
+<button type="button" data-mobile-tab="characters"><span class="mobile-nav-icon">♙</span><span>Characters</span></button>
+<button type="button" data-mobile-tab="stories"><span class="mobile-nav-icon">▤</span><span>Stories</span></button>
+<button type="button" data-mobile-tab="settings"><span class="mobile-nav-icon">⚙</span><span>Settings</span></button>
+</nav>
+
+<div id="gallery-lightbox" class="gallery-lightbox hidden" role="dialog" aria-modal="true" aria-label="Gallery image viewer">
+  <div class="gallery-lightbox-inner">
+    <div class="gallery-lightbox-bar"><span id="gallery-lightbox-title" class="gallery-lightbox-title"></span><button id="gallery-close" type="button">✕ Close</button></div>
+    <img id="gallery-lightbox-img" alt="Selected character gallery image">
+    <video id="gallery-lightbox-video" class="hidden" controls playsinline preload="metadata" aria-label="Selected character gallery video"></video>
+    <div class="gallery-lightbox-bar gallery-actions">
+      <button id="gallery-previous" type="button">❮ Previous</button>
+      <button id="gallery-next" type="button">Next ❯</button>
+      <button id="gallery-insert-story" type="button" title="Place this gallery image or video at the current point in the story">＋ Insert in Story</button>
+      <button id="gallery-use-avatar" type="button">Set as avatar</button>
+      <button id="gallery-download" type="button">Download</button>
+      <button id="gallery-delete" class="gallery-danger" type="button">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- CHARACTER MODAL -->
+<div class="fixed inset-0 z-[100] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" id="char-modal">
+<div class="bg-slate-900 border border-slate-700 w-full max-w-3xl rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[95vh]">
+<div class="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-800/50">
+<h2 class="font-bold text-lg">Character Profile Editor</h2>
+<button class="text-slate-400 hover:text-white text-2xl" onclick="closeCharModal()">×</button>
+</div>
+<div class="p-6 overflow-y-auto space-y-6">
+<div class="avatar-editor-card">
+<div class="avatar-editor-preview"><img id="edit-avatar-preview" alt="Character portrait preview" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMjI1IiB2aWV3Qm94PSIwIDAgMTgwIDIyNSI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMjI1IiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9Ijc0IiByPSIzMiIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjMgMjA4IFEyNiAxMzAgOTAgMTMwIFExNTQgMTMwIDE1NyAyMDgiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=="/></div>
+<div class="space-y-3">
+<div>
+<p class="text-xs font-bold text-fuchsia-300 uppercase tracking-[0.18em]">Character Portrait</p>
+<h3 class="text-base font-semibold text-white mt-1">Crop a clean portrait for the profile spots</h3>
+<p class="avatar-editor-note mt-2">Use a portrait crop so taller photos look good in the sidebar, character picker and top profile areas instead of getting awkwardly chopped into tiny squares.</p>
+</div>
+<div class="avatar-editor-actions">
+<button class="avatar-editor-btn primary" type="button" id="edit-avatar-change-btn">Change portrait</button>
+<button class="avatar-editor-btn" type="button" id="edit-avatar-recrop-btn">Re-crop current portrait</button>
+</div>
+<p class="avatar-editor-note">Recommended crop: <strong>Portrait 4:5</strong>. The cropper also offers Square 1:1 and Portrait 3:4 if you want a tighter frame.</p>
+<input accept="image/*" class="hidden" id="edit-avatar-input" type="file"/>
+</div>
+</div>
+<div class="greeting-editor" id="greeting-editor" aria-label="Optional character greeting video">
+  <div>
+    <h3 class="greeting-editor-heading">Optional MP4 greeting</h3>
+    <p class="greeting-editor-help">Give this character a short video greeting when a <strong>new story</strong> starts. The original first message from the character JSON stays in the chat. No video? Nothing changes.</p>
+  </div>
+  <label class="greeting-editor-toggle"><input id="edit-greeting-enabled" type="checkbox" checked> Offer this video when a new story starts</label>
+  <div class="greeting-editor-actions">
+    <input id="edit-greeting-file" class="hidden" type="file" accept="video/mp4,.mp4">
+    <button id="edit-greeting-upload" class="primary" type="button">＋ Upload greeting MP4</button>
+    <button id="edit-greeting-remove" class="danger hidden" type="button">Remove greeting</button>
+  </div>
+  <p class="greeting-editor-help" id="edit-greeting-status" role="status">Checking whether this character has a greeting…</p>
+  <video id="edit-greeting-preview" class="greeting-editor-preview hidden" controls playsinline preload="metadata" aria-label="Character greeting video preview"></video>
+  <p class="greeting-editor-help">Any uploaded filename is renamed automatically to <code>greetings/default.mp4</code> on your Linux server (max 25 MB). Uploading a replacement requires confirmation.</p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div class="space-y-1">
+<label class="text-xs font-bold text-slate-400 uppercase">Name</label>
+<input class="w-full p-2 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-name" type="text"/>
+</div>
+<div class="space-y-1">
+<label class="text-xs font-bold text-slate-400 uppercase">First Message</label>
+<input class="w-full p-2 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-firstmes" type="text"/>
+</div>
+</div>
+<div class="space-y-1 p-4 bg-blue-900/10 border border-blue-500/30 rounded-xl">
+<label class="text-xs font-bold text-blue-400 uppercase">Main Prompt</label>
+<textarea class="w-full p-2 h-24 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-main"></textarea>
+</div>
+<div class="space-y-1">
+<label class="text-xs font-bold text-green-400 uppercase">Personality Summary</label>
+<textarea class="w-full p-2 h-20 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-personality"></textarea>
+</div>
+<div class="space-y-1">
+<label class="text-xs font-bold text-blue-300 uppercase">Description</label>
+<textarea class="w-full p-2 h-24 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-description"></textarea>
+</div>
+<div class="space-y-1">
+<label class="text-xs font-bold text-slate-400 uppercase">Scenario</label>
+<textarea class="w-full p-2 h-20 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-scenario"></textarea>
+</div>
+<div class="space-y-1">
+<label class="text-xs font-bold text-yellow-500 uppercase">Dialogue Examples</label>
+<textarea class="w-full p-2 h-24 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-examples"></textarea>
+</div>
+<div class="p-4 bg-orange-900/10 border border-orange-500/30 rounded-xl space-y-3">
+<label class="text-xs font-bold text-orange-400 uppercase block">Character Note (Depth Prompt)</label>
+<textarea class="w-full p-2 h-20 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-cnote"></textarea>
+<div class="flex items-center gap-6 text-xs text-slate-400">
+<div class="flex items-center gap-2">
+<span>Depth:</span>
+<input class="w-12 p-1 bg-slate-900 border border-slate-600 rounded text-center outline-none text-white" id="edit-depth" type="number" value="4"/>
+</div>
+<div class="flex items-center gap-2">
+<span>Role:</span>
+<select class="p-1 bg-slate-900 border border-slate-600 rounded outline-none text-white" id="edit-role">
+<option value="system">System</option>
+<option value="user">User</option>
+<option value="assistant">Assistant</option>
+</select>
+</div>
+</div>
+</div>
+<div class="space-y-1">
+<label class="text-xs font-bold text-red-400 uppercase">Post-History Instructions</label>
+<textarea class="w-full p-2 h-20 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-post"></textarea>
+</div>
+</div>
+<div class="p-4 border-t border-slate-800 flex justify-end gap-3 bg-slate-900 shadow-inner">
+<button class="px-6 py-2 text-sm font-bold text-slate-400 hover:text-white transition" onclick="closeCharModal()">Cancel</button>
+<button class="px-6 py-2 text-sm font-bold bg-blue-600 hover:bg-blue-500 rounded-lg transition" id="save-char-modal">Save Changes</button>
+</div>
+</div>
+</div>
+<div id="avatar-crop-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Crop character portrait">
+  <div class="crop-shell">
+    <div class="crop-head">
+      <div>
+        <p class="drawer-eyebrow">Portrait cropper</p>
+        <h2 id="avatar-crop-title" class="text-lg font-bold text-white mt-1">Crop character portrait</h2>
+      </div>
+      <button class="text-slate-400 hover:text-white text-2xl" type="button" onclick="closeAvatarCropper()">×</button>
+    </div>
+    <div class="crop-body">
+      <div class="crop-stage-wrap">
+        <div id="avatar-crop-stage"><img id="avatar-crop-image" alt="Crop preview"/></div>
+      </div>
+      <div class="crop-meta">
+        <div class="studio-field">
+          <label class="setting-label" for="avatar-crop-mode">Crop size</label>
+          <select class="setting-input" id="avatar-crop-mode">
+            <option value="portrait45">Portrait 4:5 (640×800)</option>
+            <option value="portrait34">Portrait 3:4 (768×1024)</option>
+            <option value="square">Square 1:1 (512×512)</option>
+          </select>
+        </div>
+        <div class="studio-field">
+          <label class="setting-label" for="avatar-crop-zoom">Zoom</label>
+          <input id="avatar-crop-zoom" class="setting-input" type="range" min="100" max="260" step="1" value="100"/>
+        </div>
+        <div class="studio-field">
+          <label class="setting-label" for="avatar-crop-panx">Horizontal framing</label>
+          <input id="avatar-crop-panx" class="setting-input" type="range" min="-100" max="100" step="1" value="0"/>
+        </div>
+        <div class="studio-field">
+          <label class="setting-label" for="avatar-crop-pany">Vertical framing</label>
+          <input id="avatar-crop-pany" class="setting-input" type="range" min="-100" max="100" step="1" value="0"/>
+        </div>
+        <div class="crop-preview-card">
+          <p class="text-xs font-bold text-slate-300 uppercase">Preview</p>
+          <div class="crop-preview-box"><img id="avatar-crop-preview" alt="Cropped portrait preview"/></div>
+          <p class="setting-note">The saved portrait becomes a compact copy attached to the character so it loads fast everywhere in Multiverse RP.</p>
+        </div>
+      </div>
+    </div>
+    <div class="crop-actions">
+      <button class="avatar-editor-btn" type="button" onclick="closeAvatarCropper()">Cancel</button>
+      <button class="avatar-editor-btn primary" id="avatar-crop-save-btn" type="button">Use this crop</button>
+    </div>
+  </div>
+</div>
+<script src="static/providers.js?v=1"></script>
+<script src="static/site-config.js?v=40"></script>
+<script src="static/app.js?v=63b-voice-sync"></script>
+<script src="static/app-voice.js?v=62-voice-sync"></script>
+<script src="static/app-comfy.js?v=51"></script>
+</body>
+</html>
