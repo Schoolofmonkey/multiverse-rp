@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Multiverse RP</string>
+    <string name="app_settings">Android app settings</string>
+    <string name="server_url">Multiverse RP website address</string>
+    <string name="server_url_example">https://multiverse.example/</string>
+    <string name="server_help">Enter the address you use to open Multiverse RP on your phone. The app opens that website and uses its existing story service.</string>
+    <string name="fullscreen">Hide Android system bars</string>
+    <string name="keep_awake">Keep the screen awake</string>
+    <string name="save_open">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Retry</string>
+    <string name="connect">Connect to server</string>
+    <string name="setup_message">Connect to your Multiverse RP server to open your stories.</string>
+    <string name="loading">Opening Multiverse RP…</string>
+    <string name="unavailable">Couldn’t open Multiverse RP. Check the website address and your connection to the server.</string>
+    <string name="outside_site">This page is outside the configured Multiverse RP website.</string>
+    <string name="webview_problem">Android WebView closed unexpectedly. Tap Retry to reopen your stories.</string>
+    <string name="address_invalid">Enter a complete HTTP or HTTPS website address.</string>
+    <string name="address_requires_https">Use HTTPS for this address. An HTTP host must be configured in the Android build.</string>
+    <string name="external_browser_unavailable">No browser is available for that link.</string>
+    <string name="change_site_title">Open a different website?</string>
+    <string name="change_site_message">This opens the frontend at %1$s. Send or copy any draft from the current site before switching.</string>
+    <string name="open_site">Open site</string>
+</resources>
