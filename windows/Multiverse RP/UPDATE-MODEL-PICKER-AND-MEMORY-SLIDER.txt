@@ -1,0 +1,41 @@
+MULTIVERSE RP — WINDOWS PORTABLE, PORT 5003
+MODEL PICKER + SERVER-SAVED MEMORY SUMMARISER SLIDER
+27 November 2026
+
+This ZIP is based on the supplied corrected Windows Portable 5003 Offline BGE
+release. Only app/index.html and app/static/app.js were changed. All original
+Windows services, Python backend, saved-data handling, media, and the BGE offline
+model are preserved unchanged.
+
+EXISTING INSTALLATION:
+1. Close Multiverse RP Portable.
+2. Back up your current installation (especially the Data folder).
+3. Extract the ZIP to a separate folder if you want a new complete copy, OR
+   copy ONLY these two files into your existing Multiverse RP folder:
+     app/index.html
+     app/static/app.js
+4. Keep your existing Data/, runtime/, and offline-model/ folders.
+5. Start with Start Multiverse RP.bat, then hard refresh (Ctrl+F5).
+
+MODEL PICKER:
+Open AI / API settings. Select NanoGPT, then Browse models. Included models
+are listed by default. Search and select a model, then click Save settings.
+The full catalog may include models that incur additional charges; consult
+your NanoGPT subscription settings before selecting them.
+
+MEMORY SUMMARISER:
+Open Memory. Use the 1,024–16,384 token slider (default 8,192).
+The selected limit is saved automatically via the portable server when the
+slider is released, to Data/connection_settings.json. This limit is only for
+rolling summaries, not normal chat replies or semantic retrieval.
+
+PRESERVATION:
+Never overwrite your existing Data folder. The whole app still uses one
+loopback-only portable backend on 127.0.0.1:5003. No old port 5002 server.
+
+VALIDATION:
+Node.js JavaScript syntax and Python compilation passed. Mock-model API tests
+passed. Disposable Python HTTP tests on port 5003 confirmed both the chosen
+model and the memory slider preference round-trip through Data/settings.
+A real Windows GUI launch, model inference and NanoGPT live calls have NOT
+been tested on your Windows computer.

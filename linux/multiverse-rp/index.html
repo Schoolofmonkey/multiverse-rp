@@ -5,6 +5,7 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <title>Multiverse RP — Character Galleries</title>
+<link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=1"/>
 <!-- Styles: app.css first, then tailwind-lite.css (same order the Tailwind CDN used: its sheet came last). -->
 <link rel="stylesheet" href="static/app.css?v=45"/>
 <link rel="stylesheet" href="static/tailwind-lite.css?v=2"/>
@@ -17,6 +18,41 @@
 #story-recovery-archive{max-height:80dvh;overflow:auto;margin:auto}
 #story-recovery-archive::backdrop{background:rgba(0,0,0,.65)}
 #story-recovery-archive-list{display:grid;gap:8px}
+#new-story-dialog{
+  width:min(480px,calc(100% - 24px));max-height:88dvh;margin:auto;padding:18px;
+  overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:16px
+}
+#new-story-dialog::backdrop{background:rgba(0,0,0,.65)}
+#new-story-title{font-size:20px;font-weight:700;overflow-wrap:anywhere}
+#new-story-styles{display:grid;gap:8px;margin:14px 0;padding:0;border:0}
+.new-story-style{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;
+  padding:10px 12px;border:1px solid var(--stroke);border-radius:10px;cursor:pointer
+}
+.new-story-style:has(input:checked){border-color:var(--accent);background:var(--surface-hover)}
+.new-story-style input{margin-top:4px;accent-color:var(--accent)}
+.new-story-style strong,.new-story-style small{display:block}
+.new-story-style small{color:var(--muted);font-size:13px;line-height:1.4;margin-top:2px}
+.new-story-actions{display:flex;justify-content:flex-end;gap:8px}
+#composer-gallery-toggle{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  flex:none;height:44px;min-width:44px;padding:0 12px;font-size:13px
+}
+#composer-gallery-toggle span[aria-hidden]{font-size:18px;color:var(--accent)}
+#composer-gallery-toggle:hover,#composer-gallery-toggle[aria-expanded="true"]{
+  border-color:var(--accent);background:var(--accent-soft)
+}
+#composer-gallery-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:420px){
+  #composer-gallery-toggle{width:44px;padding:0}
+  #composer-gallery-toggle .composer-gallery-label{display:none}
+}
+@media(max-width:800px){
+  body:has(#multiverse-android-app-settings) #composer-gallery-toggle{
+    width:32px;min-width:32px;height:30px;padding:0;border-radius:8px
+  }
+  body:has(#multiverse-android-app-settings) #composer-gallery-toggle .composer-gallery-label{display:none}
+}
 #character-import-review {width:min(calc(100% - 24px),660px);max-height:88dvh;margin:auto;overflow:auto;padding:18px;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:16px;}
 #character-import-review::backdrop {background:rgba(0,0,0,.65);}
 #character-import-review > * + * {margin-top:8px;}
@@ -28,6 +64,118 @@
 #character-import-review .import-fact textarea {flex:1;min-width:0;resize:vertical;}
 #character-import-review [hidden] {display:none;}
 #character-import-review button:disabled {opacity:.5;}
+.picker-screen-reader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.character-hero:has(#sidebar-character-picker){position:relative;padding-block:16px}
+#sidebar-character-picker,#sidebar-character-picker img{cursor:pointer}
+#sidebar-character-picker:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+#character-picker{
+  position:fixed;inset:12px 12px 12px auto;margin:0;
+  width:min(388px,calc(100vw - 24px));height:calc(100dvh - 24px);max-width:none;max-height:none;
+  padding:0;border:1px solid var(--stroke);border-radius:18px;overflow:hidden;
+  background:var(--sidebar);color:var(--ink);box-shadow:0 22px 68px var(--shadow);
+}
+#character-picker[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#character-picker::backdrop{background:rgba(0,0,0,.34)}
+.picker-heading,.picker-toolbar,#character-picker-actions{display:flex;align-items:center;gap:8px;padding:12px 16px}
+.picker-heading{justify-content:space-between;padding-bottom:0}
+.picker-heading h2{font-size:20px;font-weight:750}
+.picker-heading-actions{display:flex;align-items:center;gap:8px}
+.picker-toolbar{border-bottom:1px solid var(--stroke)}
+.picker-toolbar input{flex:1;min-width:0;min-height:40px}
+#character-picker button:disabled{opacity:.45;cursor:default}
+#character-picker-manage[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+#character-picker-list{
+  display:flex;flex-direction:column;gap:4px;min-height:0;padding:10px 12px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--stroke) transparent;
+}
+.picker-character{
+  display:flex;align-items:center;gap:12px;flex-shrink:0;width:100%;min-width:0;
+  padding:6px 10px;border:1px solid transparent;border-radius:10px;
+  background:transparent;color:var(--ink);text-align:left;cursor:pointer;
+}
+.picker-character:hover{background:var(--surface-hover)}
+.picker-character[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.picker-character:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.picker-character img{
+  display:block;flex:none;width:36px;height:44px;object-fit:cover;object-position:center top;
+  border-radius:7px;background:var(--surface);
+}
+.picker-character-name{min-width:0;font-size:13px;font-weight:620;line-height:1.3;overflow-wrap:anywhere}
+.picker-empty{color:var(--muted);padding:8px 4px}
+#character-picker-actions{flex-wrap:wrap;border-top:1px solid var(--stroke)}
+#character-picker-actions[hidden]{display:none}
+#character-picker-selection{flex:1 1 118px;font-size:13px;font-weight:650;overflow-wrap:anywhere}
+#character-picker-delete{color:var(--ink);border-color:#ac6262}
+@media(max-width:800px){
+  #character-picker{
+    inset:auto 0 0;margin:0 auto;width:min(100%,520px);height:min(82dvh,680px);
+    border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom);
+  }
+  .picker-toolbar input{font-size:16px}
+  .picker-toolbar button,.picker-heading-actions button,#character-picker-actions button{min-height:40px}
+}
+#recent-chats[hidden],#library-back[hidden]{display:none}
+.recent-character-list{display:grid;gap:4px;margin-top:8px}
+.recent-character-list .recent-character{
+  display:flex;align-items:center;gap:9px;min-width:0;width:100%;text-align:left;
+  padding:6px 8px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--ink);
+}
+.recent-character-list .recent-character:hover{background:var(--surface-hover)}
+.recent-character-list .recent-character[aria-current="true"]{border-color:var(--stroke);background:var(--accent-soft)}
+.recent-character img{width:30px;height:36px;object-fit:cover;object-position:center top;border-radius:6px;flex:none}
+.recent-character span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:650}
+#character-home .character-home-inner{max-width:1320px}
+#character-home .library-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+#character-home .library-heading h1{margin:0}
+.library-toolbar{display:flex;gap:8px;align-items:center;margin:0 0 18px}
+.library-toolbar input{flex:1;min-width:0;min-height:40px}
+.library-toolbar select{width:auto;max-width:48%;min-height:40px}
+#home-character-grid{grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px;align-items:stretch}
+.home-character-card .library-card-open{
+  display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;
+}
+.home-character-card .library-card-open img{height:auto;aspect-ratio:4/5;object-fit:cover}
+.home-character-card .home-character-card-body{padding:11px 12px 3px;min-height:0}
+.home-character-card .library-card-actions{display:flex;justify-content:space-between;gap:6px;padding:5px 9px 9px;margin-top:auto}
+.home-character-card .library-card-actions button{padding:5px 10px;font-size:11px}
+.library-card-open:focus-visible,.library-card-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#library-detail{
+  width:min(840px,calc(100% - 28px));max-width:none;max-height:86dvh;margin:auto;padding:0;
+  overflow:auto;border:1px solid var(--stroke);border-radius:19px;background:var(--sidebar);
+  color:var(--ink);box-shadow:0 22px 68px var(--shadow);
+}
+#library-detail::backdrop{background:rgba(0,0,0,.60)}
+.library-detail-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;
+  padding:12px 16px;border-bottom:1px solid var(--stroke);background:var(--sidebar);z-index:1;
+}
+.library-detail-heading h2{font-size:21px;font-weight:750;overflow-wrap:anywhere}
+.library-detail-content{display:grid;grid-template-columns:minmax(150px,205px) minmax(0,1fr);gap:18px;padding:16px}
+.library-detail-portrait{display:block;width:100%;max-height:340px;object-fit:contain;object-position:top center;border-radius:11px;background:var(--surface)}
+.library-detail-actions,.library-detail-tags{display:flex;flex-wrap:wrap;gap:7px}
+.library-detail-tags{margin-top:10px}
+.library-detail-tag{font-size:11px;padding:4px 7px;border:1px solid var(--stroke);border-radius:6px;color:var(--muted);overflow-wrap:anywhere}
+.library-detail-description,.library-detail-notes p{font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.library-detail-description,.library-detail-notes,.library-detail-stories{margin-top:14px}
+.library-detail-notes{padding:9px;border:1px solid var(--stroke);border-radius:9px}
+.library-detail-notes summary{font-weight:650;cursor:pointer}
+.library-detail-notes p{margin:6px 0 0}
+.library-detail-stories h3{font-size:15px;font-weight:720;margin-bottom:7px}
+.library-story-list{display:grid;gap:6px}
+.library-story-list button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
+.library-story-list button span{min-width:0;overflow-wrap:anywhere}
+.library-story-list button small{flex:none;color:var(--muted)}
+@media(max-width:800px){
+  #recent-chats{display:none}
+  #home-character-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .library-toolbar input,.library-toolbar select{font-size:16px}
+  .home-character-card .library-card-actions button{min-height:34px}
+}
+@media(max-width:560px){
+  .library-detail-content{grid-template-columns:1fr;gap:12px}
+  .library-detail-portrait{height:145px;width:auto;max-width:100%}
+  .library-detail-heading h2{font-size:17px}
+}
 </style>
 </head>
 <body class="h-screen overflow-hidden" data-theme="midnight" data-mobile-view="chat">
@@ -36,6 +184,16 @@
 <p>Copies stored on this device when you load the Linux copy.</p>
 <div id="story-recovery-archive-list"></div>
 <form method="dialog"><button type="submit" class="setting-btn secondary">Close</button></form>
+</dialog>
+<dialog id="new-story-dialog" aria-labelledby="new-story-title">
+  <form method="dialog">
+    <h2 id="new-story-title">New story</h2>
+    <fieldset id="new-story-styles" aria-label="Story style"></fieldset>
+    <div class="new-story-actions">
+      <button type="button" id="new-story-cancel" class="setting-btn secondary">Cancel</button>
+      <button type="submit" value="start" class="setting-btn">Start story</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="character-import-review" aria-labelledby="character-import-title">
   <h2 id="character-import-title" class="text-lg font-bold">Import Character</h2>
@@ -59,14 +217,35 @@
   </div>
 </dialog>
 
+<dialog id="character-picker" aria-labelledby="character-picker-title">
+  <header class="picker-heading">
+    <h2 id="character-picker-title">Characters</h2>
+    <div class="picker-heading-actions">
+      <button type="button" id="character-picker-import" class="setting-btn secondary">Import JSON</button>
+      <button type="button" id="character-picker-close" class="icon-btn" aria-label="Close character picker" autofocus>×</button>
+    </div>
+  </header>
+  <div class="picker-toolbar">
+    <input class="setting-input" id="character-picker-search" type="search" aria-label="Search characters" placeholder="Search characters…" autocomplete="off"/>
+    <button type="button" id="character-picker-manage" aria-pressed="false" class="setting-btn secondary">Manage</button>
+  </div>
+  <div id="character-picker-list"></div>
+  <div id="character-picker-actions" hidden>
+    <span id="character-picker-selection" aria-live="polite"></span>
+    <button type="button" id="character-picker-zoom" class="setting-btn secondary">Enlarge</button>
+    <button type="button" id="character-picker-edit" class="setting-btn secondary">Edit</button>
+    <button type="button" id="character-picker-delete" class="setting-btn secondary">Delete</button>
+  </div>
+</dialog>
+
 <!-- AVATAR ZOOM OVERLAY -->
 <div id="avatar-overlay" onclick="this.style.display='none'">
 <img id="zoomed-avatar" src=""/>
 </div>
 <div class="studio-sidebar" id="sidebar">
 <h1 class="studio-logo"><span class="logo-mark">M</span><span>Multiverse<small>YOUR STORIES. YOUR RULES.</small></span></h1><section aria-label="Selected character" class="character-hero">
-<div class="hero-photo-frame"><img alt="Selected character portrait" id="sidebar-character-portrait" onclick="zoomAvatar(this.src)" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg==" title="Enlarge character portrait"/></div>
-<div class="hero-title"><span class="hero-kicker">CURRENT CHARACTER</span><strong id="sidebar-character-name">Select a character</strong></div>
+<button type="button" class="hero-photo-frame" id="sidebar-character-picker" aria-label="Choose a character" aria-describedby="sidebar-character-name" aria-haspopup="dialog" aria-controls="character-picker" title="Choose a character"><img alt="" id="sidebar-character-portrait" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=="/></button>
+<span id="sidebar-character-name" class="picker-screen-reader">Select a character</span>
 </section>
 <!-- JSON import lives in the top bar only. Keep the file input and post-import avatar chooser here. -->
 <input accept=".json" class="hidden" id="json-import" type="file"/>
@@ -77,13 +256,11 @@
 <button class="w-full py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-bold transition" onclick="document.getElementById('avatar-import').click()">Choose Image</button>
 <button class="setting-btn secondary" type="button" id="character-import-default-portrait">Use default portrait</button>
 </div>
-<div class="space-y-3 sidebar-characters-section">
-<p class="text-xs font-bold text-slate-500 uppercase">CHARACTERS</p>
-<div class="flex flex-col gap-2" id="char-library"></div>
-</div>
+<section id="recent-chats" aria-label="Recent chats" hidden>
+  <p class="text-xs font-bold text-slate-500 uppercase">RECENT CHATS</p>
+  <div class="recent-character-list" id="thread-list"></div>
+</section>
 <div class="space-y-3 sidebar-stories-section">
-<p class="text-xs font-bold text-slate-500 uppercase">STORIES</p>
-<div class="flex flex-col gap-2" id="thread-list"></div>
 <div class="grid grid-cols-2 gap-2">
 <button class="py-2 bg-emerald-900/60 border border-emerald-800 rounded-lg text-xs hover:bg-emerald-800" id="export-backup">Export backup</button>
 <button class="py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs hover:bg-slate-700" id="import-backup">Import backup</button>
@@ -97,7 +274,7 @@
 <div class="studio-main" id="app-main">
 <!-- TOP NAV BAR -->
 <header class="studio-topbar">
-<div class="top-left"><button aria-label="Show characters" class="icon-btn mobile-menu" id="sidebar-toggle" title="Show characters">☰</button>
+<div class="top-left"><button aria-label="Show characters" class="icon-btn mobile-menu" id="sidebar-toggle" aria-haspopup="dialog" aria-controls="character-picker" title="Show characters">☰</button>
 <img alt="Character portrait" class="header-avatar" id="header-avatar" onclick="zoomAvatar(this.src)" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=="/>
 <div class="top-persona"><h2 id="header-name">Select Character</h2>
 <button id="story-switcher-btn" type="button" aria-haspopup="true" aria-controls="story-quick-menu" aria-expanded="false" class="story-switcher-btn" title="Switch stories, start a new story or open Chat History"><span class="story-switcher-action" aria-hidden="true">▤ <span>Stories</span> <span class="story-chevron">▾</span></span><span id="selected-story-label">Choose a character to begin</span></button></div>
@@ -121,7 +298,7 @@
 </div>
 </nav>
 <div class="topbar-actions">
-<button aria-label="Choose character" class="icon-btn topbar-characters-btn" id="topbar-character-home" title="Choose character" type="button">▦ Characters</button>
+<button aria-label="Choose character" class="icon-btn topbar-characters-btn" id="topbar-character-home" aria-controls="character-home" title="Open character library" type="button">▦ Characters</button>
 <button aria-label="Import character JSON" class="icon-btn topbar-import-btn" id="topbar-json-import" title="Import character JSON" type="button" onclick="document.getElementById('json-import').click()">⇧ Import JSON</button>
 <button aria-label="Show character gallery" class="icon-btn gallery-launch-btn" id="gallery-rail-toggle" title="Show character gallery" aria-controls="gallery-rail" aria-expanded="false">▧ Gallery</button>
 <button aria-label="Open settings" class="icon-btn main-settings-btn" id="open-settings" title="Open workspace settings">⚙</button>
@@ -154,17 +331,29 @@
   <div class="story-history-footer">Stories are stored on your Linux chat server. Changing the selected story never deletes older conversations.</div>
  </section>
 </div>
-<!-- Character-first landing view; existing stories are only opened by choice. -->
-<main id="character-home" class="character-home hidden" aria-label="Choose a character">
+<main id="character-home" class="character-home hidden" aria-labelledby="home-title">
   <div class="character-home-inner">
-    <header class="home-heading">
-      <span class="home-kicker">MULTIVERSE RP</span>
-      <h1 id="home-title">Choose your character</h1>
-      <p id="home-subtitle">Select a character to resume their last story. If they have none, a new one starts.</p>
+    <header class="home-heading library-heading">
+      <h1 id="home-title">Character library</h1>
+      <button type="button" class="setting-btn secondary" id="library-back" hidden>Back to chat</button>
     </header>
+    <div class="library-toolbar">
+      <input class="setting-input" id="library-search" type="search" aria-label="Search character library" placeholder="Search by name or tag…" autocomplete="off"/>
+      <select class="setting-input" id="library-sort" aria-label="Sort characters">
+        <option value="recent">Recent activity</option>
+        <option value="name">Name A–Z</option>
+      </select>
+    </div>
     <div id="home-character-grid" class="home-character-grid"></div>
   </div>
 </main>
+<dialog id="library-detail" aria-labelledby="library-detail-name">
+  <header class="library-detail-heading">
+    <h2 id="library-detail-name"></h2>
+    <button type="button" class="icon-btn" id="library-detail-close" aria-label="Close character details" autofocus>×</button>
+  </header>
+  <div id="library-detail-content" class="library-detail-content"></div>
+</dialog>
 <!-- COLLAPSIBLE PANELS -->
 
 
@@ -239,10 +428,6 @@ Enable Author's Note
 <label class="setting-label" for="an-frequency">Frequency (replies)</label>
 <input class="setting-input" id="an-frequency" type="number" min="0" max="1000" step="1" value="1" inputmode="numeric"/>
 </div>
-<div class="flex flex-col gap-1" style="min-width:110px">
-<label class="setting-label" for="max-tokens">Max reply tokens</label>
-<input class="setting-input" id="max-tokens" type="number" min="128" max="32768" step="1" value="512"/>
-</div>
 <button class="py-2 px-5 bg-orange-600 hover:bg-orange-500 rounded-lg text-sm font-bold transition" id="save-an">Save</button>
 </div>
 <p class="setting-note">Frequency: <strong>0 = off</strong>, <strong>1 = every reply</strong>, <strong>2 = every second reply</strong>, etc. The Enable switch also turns the note off while preserving your frequency and text. Press Save to apply the changes to this story.</p>
@@ -261,7 +446,6 @@ Enable Author's Note
 <div><label class="setting-label" for="cfg-key">API key or access token</label><input autocomplete="off" class="setting-input" id="cfg-key" placeholder="Enter your provider credential" type="password"/></div>
 <div class="flex flex-col justify-end gap-2"><label class="text-xs text-slate-300"><input class="mr-2" id="cfg-remember" type="checkbox"/>Remember key on this browser</label><span class="setting-note">Browser-stored keys are not secure against other local users or malicious scripts.</span></div>
 <div><label class="setting-label" for="cfg-context">Maximum context tokens</label><input class="setting-input" id="cfg-context" max="1000000" min="4096" step="1024" type="number"/></div>
-<div><label class="setting-label" for="cfg-output">Max Response Length (tokens)</label><input class="setting-input" id="cfg-output" max="32768" min="128" step="128" type="number"/></div>
 <div><label class="setting-label" for="cfg-mem-budget">Memory budget (% of input)</label><input class="setting-input" id="cfg-mem-budget" max="60" min="0" step="5" type="number"/></div>
 <div><label class="setting-label" for="cfg-recent">Recent dialogue messages to preserve in context</label><input class="setting-input" id="cfg-recent" max="80" min="4" step="1" type="number"/></div>
 <div><label class="setting-label" for="cfg-batch">Legacy batch size (not used for exchange memory)</label><input class="setting-input" id="cfg-batch" max="12" min="2" step="1" type="number"/></div>
@@ -389,7 +573,7 @@ Enable Author's Note
 </section>
 <section class="settings-section hidden" id="imagegen-panel" aria-label="ComfyUI Image Generation">
 <h3 class="section-title">ComfyUI Image Generation</h3>
-<p class="comfy-help">Chat shortcuts: /sd scene = current story scene; /sd face (or /sd portrait) = the character’s current expression and surroundings in a close-up. These use one extra request to your selected chat model to describe the last AI reply before generating. /sd followed by your own description still uses it directly. The profile picture supplies identity only. Images save to Gallery, never automatically into the story.</p>
+<p class="comfy-help"><code>/sd scene</code> illustrates the current scene using established details such as body type, hair, and tattoos. <code>/sd face</code> or <code>/sd portrait</code> makes a close-up. Both ask your chat model to prepare a prompt. <code>/sd</code> followed by your own description sends it directly. The profile picture supplies facial identity. Images save to Gallery.</p>
 <div class="comfy-card">
 <label>ComfyUI server URL<input id="comfy-url" type="url" spellcheck="false"></label>
 <label>ComfyUI API workflow JSON<input id="comfy-workflow-file" type="file" accept=".json,application/json"></label>
@@ -586,10 +770,12 @@ Enable Author's Note
 <p id="voice-playback-status" role="status"></p>
 <p id="composer-draft-status" role="status" aria-live="polite"></p>
 <div class="max-w-4xl mx-auto flex gap-4 items-end">
+<button type="button" id="composer-gallery-toggle" class="icon-btn" data-gallery-toggle aria-label="Character gallery" aria-controls="gallery-rail" aria-expanded="false" title="Gallery"><span aria-hidden="true">▧</span><span class="composer-gallery-label">Gallery</span></button>
 <details id="composer-options" class="composer-options">
   <summary aria-label="More options" title="More options"><span aria-hidden="true">⋯</span></summary>
   <div class="composer-options-panel">
     <button type="button" id="composer-author-note"><span aria-hidden="true">✎</span>Author’s Note</button>
+    <button type="button" id="composer-story-settings"><span aria-hidden="true">⚙</span>Story settings</button>
     <button type="button" id="composer-global-notes"><span aria-hidden="true">▤</span>Notes</button>
     <button type="button" id="composer-player-draft" title="Draft a reply as your persona" aria-label="Draft a reply as your persona" disabled><span aria-hidden="true">✦</span><span class="composer-draft-label">Draft reply</span></button>
   </div>
@@ -621,34 +807,42 @@ Enable Author's Note
 <div id="author-note-modal" class="global-notes-modal hidden" role="dialog" aria-modal="true" aria-labelledby="author-note-modal-heading">
   <div class="global-notes-sheet" style="max-height:100%;overflow:auto">
     <div class="global-notes-head"><strong id="author-note-modal-heading">Story Author's Note</strong><button type="button" id="author-note-modal-close" aria-label="Close Author's Note">✕</button></div>
-    <p>The note follows its reply frequency. The response language applies to every reply in this story.</p>
     <div class="author-note-toggle">
       <label for="author-note-modal-enabled"><input id="author-note-modal-enabled" type="checkbox" checked/>Enable Author's Note</label>
       <span id="author-note-modal-status" class="text-xs text-orange-300" aria-live="polite">On · every reply</span>
     </div>
-    <div class="author-note-toggle">
-      <label for="story-roleplay-fidelity"><input id="story-roleplay-fidelity" type="checkbox" checked/>Roleplay fidelity</label>
-    </div>
-    <div class="author-note-toggle">
-      <label for="story-intimate-scene-detail"><input id="story-intimate-scene-detail" type="checkbox"/>Intimate scene detail</label>
-    </div>
     <textarea id="author-note-modal-text" aria-label="Story Author's Note" placeholder="e.g. Write in a descriptive style…"></textarea>
     <div class="author-note-tools">
-      <div class="setting-block">
-        <label class="setting-label" for="story-reply-language">AI response language</label>
-        <select class="setting-input" id="story-reply-language"><option value="">Auto</option></select>
-      </div>
       <div class="setting-block">
         <label class="setting-label" for="author-note-modal-frequency">Frequency (replies)</label>
         <input class="setting-input" id="author-note-modal-frequency" type="number" min="0" max="1000" step="1" value="1" inputmode="numeric"/>
       </div>
-      <div class="setting-block" style="min-width:120px;flex:0 1 150px">
-        <label class="setting-label" for="author-note-modal-max-tokens">Max reply tokens</label>
-        <input class="setting-input" id="author-note-modal-max-tokens" type="number" min="128" max="32768" step="1" value="512" inputmode="numeric"/>
-      </div>
     </div>
     <div class="global-notes-actions"><span id="author-note-modal-save-status" role="status"></span><button type="button" id="author-note-modal-cancel">Cancel</button><button type="button" id="author-note-modal-save">Save</button></div>
   </div>
+</div>
+<div id="story-settings-modal" class="global-notes-modal hidden" role="dialog" aria-modal="true" aria-labelledby="story-settings-heading">
+  <form id="story-settings-form" class="global-notes-sheet" style="max-height:100%;overflow:auto">
+    <div class="global-notes-head"><strong id="story-settings-heading">Story settings</strong><button type="button" id="story-settings-close" aria-label="Close story settings">✕</button></div>
+    <div class="author-note-tools">
+      <div class="setting-block">
+        <label class="setting-label" for="story-prompt-preset">Prompt preset</label>
+        <select class="setting-input" id="story-prompt-preset"><option value="">Default</option></select>
+      </div>
+      <div class="setting-block">
+        <label class="setting-label" for="story-reply-language">AI response language</label>
+        <select class="setting-input" id="story-reply-language"><option value="">Auto</option></select>
+      </div>
+    </div>
+    <div class="author-note-toggle">
+      <label for="story-narrative-pacing"><input id="story-narrative-pacing" type="checkbox"/>Narrative Pacing</label>
+    </div>
+    <p class="setting-note">Aim for 120–220 words and let the player respond after each meaningful development.</p>
+    <div class="author-note-toggle">
+      <label for="story-intimate-scene-detail"><input id="story-intimate-scene-detail" type="checkbox"/>Intimate scene detail</label>
+    </div>
+    <div class="global-notes-actions"><span id="story-settings-status" role="status"></span><button type="button" id="story-settings-cancel">Cancel</button><button type="submit">Save</button></div>
+  </form>
 </div>
 </div>
 <aside id="gallery-rail" class="gallery-rail hidden" aria-label="Character media gallery" aria-hidden="true">
@@ -666,7 +860,7 @@ Enable Author's Note
 </aside>
 <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
 <button type="button" data-mobile-tab="chat" aria-current="page"><span class="mobile-nav-icon">▣</span><span>Chat</span></button>
-<button type="button" data-mobile-tab="characters"><span class="mobile-nav-icon">♙</span><span>Characters</span></button>
+<button type="button" data-mobile-tab="characters" aria-haspopup="dialog" aria-controls="character-picker"><span class="mobile-nav-icon">♙</span><span>Characters</span></button>
 <button type="button" data-mobile-tab="stories"><span class="mobile-nav-icon">▤</span><span>Stories</span></button>
 <button type="button" data-mobile-tab="settings"><span class="mobile-nav-icon">⚙</span><span>Settings</span></button>
 </nav>
@@ -834,8 +1028,8 @@ Enable Author's Note
 </div>
 <script src="static/providers.js?v=1"></script>
 <script src="static/site-config.js?v=40"></script>
-<script src="static/app.js?v=63g-composer"></script>
+<script src="static/app.js?v=63z-scene-weather"></script>
 <script src="static/app-voice.js?v=62-voice-sync"></script>
-<script src="static/app-comfy.js?v=51"></script>
+<script src="static/app-comfy.js?v=63w-scene-appearance"></script>
 </body>
 </html>

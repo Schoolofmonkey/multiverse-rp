@@ -1,0 +1,9 @@
+{
+  "istemplate": true,
+  "host": "127.0.0.1",
+  "port": 5001,
+  "ttsmodel": "https://huggingface.co/koboldcpp/tts/resolve/e621f05/Kokoro_no_espeak_Q4.gguf",
+  "ttswavtokenizer": "",
+  "ttsgpu": false,
+  "launch": false
+}

@@ -442,8 +442,10 @@
             }catch(e){alert('Unable to download old browser cache: '+e.message);}
         }
         // Character-first start and story chooser: only UI state, never saved in story JSON.
-        let homeCharacterId=null;
+        const libraryDetail=document.getElementById('library-detail');
+        let libraryDetailId=null;
         function closeCharacterHome(){
+            if(libraryDetail.open)libraryDetail.close();
             const wasOpen=document.body.classList.contains('character-home-open');
             document.body.classList.remove('character-home-open');
             document.getElementById('character-home').classList.add('hidden');
@@ -463,29 +465,25 @@
         }
         async function openCharacterDefault(id){
             if(!state.characters[id]||generatingThread)return;
-            selectCharacter(id);
             const previous=recentStoryForCharacter(id);
-            if(previous) selectThread(previous.id);
-            else await createNewThread();
+            if(!previous)return createNewThread(id);
+            selectThread(previous.id);
             if(window.innerWidth<=800)setMobileView('chat');
         }
-        function showCharacterHome(characterId=null){
-            homeCharacterId=characterId && state.characters[characterId] ? characterId : null;
-            // A character must be deliberately chosen before a story can be opened.
-            // These active IDs are transient UI state, not the persisted story data.
-            state.activeThreadId=null;
-            renderPinnedFactsEditor();
-            selectCharacter(homeCharacterId);
-            renderThreads();
+        function showCharacterHome(){
             document.body.classList.add('character-home-open');
             const home=document.getElementById('character-home');
+            if(home.classList.contains('hidden'))document.getElementById('library-search').value='';
             home.classList.remove('hidden');
-            document.getElementById('header-name').textContent='Multiverse RP';
-            document.getElementById('selected-story-label').textContent='Choose a character to begin';
+            document.getElementById('library-back').hidden=!activeThread();
+            if(!activeThread()){
+                document.getElementById('header-name').textContent='Multiverse RP';
+                document.getElementById('selected-story-label').textContent='Choose a character to begin';
+            }
             closeStoryQuickMenu();closeStoryHistory();
             if(typeof galleryToggleRail==='function')galleryToggleRail(false);
             renderCharacterHome();
-            if(window.innerWidth<=800 && document.body.dataset.mobileView==='chat')setMobileView('chat');
+            if(window.innerWidth<=800)setMobileView('chat');
             home.scrollTop=0;
         }
         function homeMake(tag,cls,text){
@@ -494,104 +492,130 @@
             if(text!==undefined)elem.textContent=text;
             return elem;
         }
+        function characterTags(char){
+            return Array.isArray(char.tags)?char.tags.filter(tag=>typeof tag==='string'&&tag.trim()):[];
+        }
+        function characterImage(char, className='', lazy=false){
+            const image=homeMake('img',className);
+            image.alt='';image.decoding='async';image.src=pickerPortrait(char);
+            if(lazy)image.loading='lazy';
+            image.addEventListener('error',()=>{image.src=pickerFallbackPortrait;},{once:true});
+            return image;
+        }
+        function libraryButton(text, handler, secondary=true){
+            const button=homeMake('button',secondary?'setting-btn secondary':'setting-btn',text);
+            button.type='button';button.addEventListener('click',handler);
+            return button;
+        }
         function renderCharacterHome(){
             const grid=document.getElementById('home-character-grid');
-            if(!grid)return;
-            grid.replaceChildren();
-            const title=document.getElementById('home-title');
-            const subtitle=document.getElementById('home-subtitle');
-            const chosen=homeCharacterId && state.characters[homeCharacterId];
-            if(chosen){
-                title.textContent=chosen.name;
-                subtitle.textContent='Choose a story to continue or start a new one.';
-                const back=homeMake('button','home-back-btn','← All characters');
-                back.type='button';back.addEventListener('click',()=>showCharacterHome());
-                grid.appendChild(back);
-                grid.style.display='flex';grid.style.flexDirection='column';
-                const actions=homeMake('div','home-story-actions');
-                const add=homeMake('button','home-action-btn','＋ New story');
-                add.type='button';add.addEventListener('click',()=>{
-                    selectCharacter(chosen.id);createNewThread();
-                });
-                // Set a character greeting before starting a story, or add one later.
-                // The same upload works for existing stories without editing their messages.
-                const greetingUpload=homeMake('button','home-action-btn','＋ Upload video greeting');
-                greetingUpload.type='button';
-                const greetingInput=homeMake('input');
-                greetingInput.type='file';greetingInput.accept='video/mp4,.mp4';greetingInput.className='hidden';
-                const greetingStatus=homeMake('span','setting-note','MP4 up to 25 MB · available in existing and new stories.');
-                greetingStatus.style.flexBasis='100%';
-                greetingStatus.setAttribute('role','status');greetingStatus.setAttribute('aria-live','polite');
-                greetingUpload.addEventListener('click',()=>greetingInput.click());
-                greetingInput.addEventListener('change',async()=>{
-                    const file=greetingInput.files?.[0];greetingInput.value='';if(!file)return;
-                    greetingUpload.disabled=true;
-                    try{
-                        const result=await greetingUploadForCharacter(chosen.id,file,message=>{greetingStatus.textContent=message;});
-                        if(result)greetingStatus.textContent=result.storySaved
-                            ? 'Video greeting saved. Open any story to see it at the beginning.'
-                            : 'Video uploaded, but story settings were saved only to browser recovery. Check the save status.';
-                        else greetingStatus.textContent='Upload cancelled; existing greeting unchanged.';
-                    }catch(err){greetingStatus.textContent='Video upload failed: '+err.message;}
-                    finally{greetingUpload.disabled=false;}
-                });
-                actions.append(add,greetingUpload,greetingInput,greetingStatus);grid.appendChild(actions);
-                const stories=storiesByRecency(chosen.id);
-                if(!stories.length){
-                    grid.appendChild(homeMake('p','home-empty','No stories for this character yet. Start a new story to begin.'));
-                }else{
-                    const list=homeMake('div','home-story-list');
-                    for(const thread of stories){
-                        const row=homeMake('div','home-story-card');
-                        const detail=homeMake('div');
-                        detail.appendChild(homeMake('strong','',thread.title||'Untitled story'));
-                        detail.appendChild(homeMake('small','',((thread.history||[]).length)+' messages saved'));
-                        const open=homeMake('button','','Open story');
-                        open.type='button';open.addEventListener('click',()=>{
-                            selectThread(thread.id);
-                            if(window.innerWidth<=800)setMobileView('chat');
-                        });
-                        row.append(detail,open);list.appendChild(row);
-                    }
-                    grid.appendChild(list);
-                }
-            }else{
-                grid.style.display='grid';grid.style.flexDirection='';
-                title.textContent='Choose your character';
-                subtitle.textContent='Select a character to resume their most recent story, or start a new one automatically.';
-                const activity=new Map();
-                for(const thread of state.threads){
-                    const previous=activity.get(thread.charId);
-                    activity.set(thread.charId,{count:(previous?.count||0)+1,
-                        time:Math.max(previous?.time||0,storyActivityTime(thread))});
-                }
-                const characters=Object.values(state.characters).sort((a,b)=>
-                    (activity.get(b.id)?.time||0)-(activity.get(a.id)?.time||0)||
-                    String(a.name||'').localeCompare(String(b.name||'')));
-                if(!characters.length){
-                    const empty=homeMake('div','home-empty','No characters yet. Use Import JSON in the top bar to add your first character.');
-                    grid.appendChild(empty);
-                    return;
-                }
-                for(const char of characters){
-                    const card=homeMake('button','home-character-card');card.type='button';
-                    card.setAttribute('aria-label','Choose '+char.name);
-                    const pic=homeMake('img');pic.alt=char.name||'Character';pic.loading='lazy';pic.src=safeUrl(char.avatar);
-                    const content=homeMake('span','home-character-card-body');
-                    content.appendChild(homeMake('span','home-character-card-title',char.name||'Unnamed character'));
-                    const count=activity.get(char.id)?.count||0;
-                    content.appendChild(homeMake('span','home-character-card-meta',count+' '+(count===1?'story':'stories')));
-                    card.append(pic,content);
-                    card.addEventListener('click',()=>openCharacterDefault(char.id));
-                    grid.appendChild(card);
-                }
+            const query=document.getElementById('library-search').value.trim().toLocaleLowerCase();
+            const sortByRecent=document.getElementById('library-sort').value==='recent';
+            const activity=new Map();
+            for(const thread of state.threads){
+                const previous=activity.get(thread.charId);
+                activity.set(thread.charId,{count:(previous?.count||0)+1,
+                    time:Math.max(previous?.time||0,storyActivityTime(thread))});
             }
+            const characters=Object.values(state.characters).filter(char=>
+                [char.name||'',...characterTags(char)].some(value=>String(value).toLocaleLowerCase().includes(query))
+            ).sort((a,b)=>
+                (sortByRecent? (activity.get(b.id)?.time||0)-(activity.get(a.id)?.time||0):0)||
+                String(a.name||'').localeCompare(String(b.name||'')));
+            const cards=document.createDocumentFragment();
+            if(!characters.length){
+                cards.appendChild(homeMake('p','home-empty',query?'No characters match your search.':'No characters yet. Use Import JSON to add one.'));
+            }
+            for(const char of characters){
+                const card=homeMake('article','home-character-card');card.dataset.libraryCharacter=char.id;
+                const name=char.name||'Unnamed character';
+                const open=homeMake('button','library-card-open');open.type='button';
+                open.setAttribute('aria-label','View '+name);
+                open.setAttribute('aria-haspopup','dialog');
+                open.addEventListener('click',()=>openLibraryDetail(char.id));
+                const text=homeMake('span','home-character-card-body');
+                const count=activity.get(char.id)?.count||0;
+                text.append(homeMake('span','home-character-card-title',name),
+                    homeMake('span','home-character-card-meta',count+' '+(count===1?'story':'stories')));
+                open.append(characterImage(char,'',true),text);
+                const actions=homeMake('div','library-card-actions');
+                const chat=libraryButton('Chat',()=>openCharacterDefault(char.id),false);
+                chat.setAttribute('aria-label','Chat with '+name);
+                const edit=libraryButton('Edit',()=>openCharModal(char.id));
+                edit.setAttribute('aria-label','Edit '+name);
+                actions.append(chat,edit);
+                card.append(open,actions);cards.appendChild(card);
+            }
+            grid.replaceChildren(cards);
         }
-        document.getElementById('topbar-character-home').addEventListener('click',()=>{
-            showCharacterHome();if(window.innerWidth<=800)setMobileView('chat');
+        function openLibraryDetail(id){
+            const char=state.characters[id];if(!char)return;
+            libraryDetailId=id;
+            document.getElementById('library-detail-name').textContent=char.name||'Unnamed character';
+            const content=document.getElementById('library-detail-content');
+            const photo=homeMake('div');
+            photo.appendChild(characterImage(char,'library-detail-portrait'));
+            const tags=characterTags(char);
+            if(tags.length){
+                const badges=homeMake('div','library-detail-tags');
+                tags.forEach(tag=>badges.appendChild(homeMake('span','library-detail-tag',tag)));
+                photo.appendChild(badges);
+            }
+            const info=homeMake('div');
+            const actions=homeMake('div','library-detail-actions');
+            const stories=storiesByRecency(id);
+            const next=()=>{
+                if(generatingThread||!state.characters[id])return;
+                libraryDetail.close();
+                openCharacterDefault(id);
+            };
+            const newStory=()=>{
+                if(generatingThread||!state.characters[id])return;
+                libraryDetail.close();
+                createNewThread(id);
+            };
+            if(stories.length)actions.appendChild(libraryButton('Continue',next,false));
+            actions.append(libraryButton('New story',newStory,stories.length>0),
+                libraryButton('Edit card',()=>{libraryDetail.close();if(state.characters[id])openCharModal(id);}));
+            info.appendChild(actions);
+            if(typeof char.description==='string'&&char.description.trim()){
+                info.appendChild(homeMake('p','library-detail-description',char.description));
+            }
+            if(typeof char.creatorNotes==='string'&&char.creatorNotes.trim()){
+                const notes=homeMake('details','library-detail-notes');
+                notes.append(homeMake('summary','','Creator notes'),homeMake('p','',char.creatorNotes));
+                info.appendChild(notes);
+            }
+            if(stories.length){
+                const section=homeMake('section','library-detail-stories');
+                section.appendChild(homeMake('h3','','Stories'));
+                const list=homeMake('div','library-story-list');
+                for(const story of stories){
+                    const button=libraryButton('',()=>{
+                        if(generatingThread||!state.threads.some(thread=>thread.id===story.id))return;
+                        libraryDetail.close();selectThread(story.id);
+                    });
+                    const count=(story.history||[]).length;
+                    button.append(homeMake('span','',story.title||'Untitled story'),homeMake('small','',count+' '+(count===1?'message':'messages')));
+                    list.appendChild(button);
+                }
+                section.appendChild(list);info.appendChild(section);
+            }
+            content.replaceChildren(photo,info);
+            content.scrollTop=0;
+            if(!libraryDetail.open)libraryDetail.showModal();
+            libraryDetail.scrollTop=0;
+        }
+        document.getElementById('topbar-character-home').addEventListener('click',showCharacterHome);
+        document.querySelector('.studio-logo').addEventListener('click',showCharacterHome);
+        document.getElementById('library-search').addEventListener('input',renderCharacterHome);
+        document.getElementById('library-sort').addEventListener('change',renderCharacterHome);
+        document.getElementById('library-back').addEventListener('click',()=>{
+            closeCharacterHome();document.getElementById('topbar-character-home').focus();
         });
-        document.querySelector('.studio-logo').addEventListener('click',()=>{
-            showCharacterHome();if(window.innerWidth<=800)setMobileView('chat');
+        document.getElementById('library-detail-close').addEventListener('click',()=>libraryDetail.close());
+        libraryDetail.addEventListener('click',event=>{
+            if(event.target===libraryDetail)libraryDetail.close();
         });
 
         async function initApp() {
@@ -670,8 +694,6 @@
         function loadSettingsUI(){
             const fields={provider:'cfg-provider',baseUrl:'cfg-base',model:'cfg-model',apiKey:'cfg-key',saveUrl:'cfg-save-url',maxContext:'cfg-context',memoryPercent:'cfg-mem-budget',recentKeep:'cfg-recent',batchSize:'cfg-batch',autoSummaries:'cfg-summary',rememberKey:'cfg-remember'};
             Object.entries(fields).forEach(([k,id]) => {const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=!!config[k];else e.value=config[k];}});
-            document.getElementById('cfg-output').value=state.maxTokens;
-            document.getElementById('max-tokens').value=state.maxTokens;
             document.getElementById('sampling-max-output').value=state.maxTokens;
             credentialUrl=config.baseUrl;
             renderProviderHelp();
@@ -680,10 +702,10 @@
             const v=(id)=>document.getElementById(id).value.trim();
             const n=(id, min,max) => {const x=Number(v(id));if(!Number.isInteger(x)||x<min||x>max)throw Error(`${id}: use a number from ${min} to ${max}`);return x;};
             const next={...config,provider:v('cfg-provider'),baseUrl:v('cfg-base'),model:v('cfg-model'),apiKey:v('cfg-key'),saveUrl:window.location.origin,maxContext:n('cfg-context',4096,1000000),memoryPercent:n('cfg-mem-budget',0,60),recentKeep:n('cfg-recent',4,80),batchSize:n('cfg-batch',2,12),autoSummaries:document.getElementById('cfg-summary').checked,rememberKey:document.getElementById('cfg-remember').checked};
-            const out=n('cfg-output',128,32768); if(next.maxContext <= out + 1024) throw Error('Context must exceed output tokens by at least 1024');
+            if(next.maxContext<=state.maxTokens+1024)throw Error('Context must exceed the Sampling response limit by more than 1024 tokens');
             if(next.baseUrl)providerBase(next.baseUrl,PORTABLE_PROVIDER_PRESETS[next.provider]?.chatPath);
             credentialUrl=next.baseUrl;
-            config=next;state.maxTokens=out;saveConfig();document.getElementById('max-tokens').value=out;document.getElementById('sampling-max-output').value=out;
+            config=next;saveConfig();
             refreshUsage();return true;
         }
         async function postChat(messages,stream=false,maxTokens=state.maxTokens,signal,options) {
@@ -880,13 +902,8 @@
         }
         function syncAuthorNoteModalFromThread(thread){
             document.getElementById('author-note-modal-text').value=thread?.authorNote||'';
-            document.getElementById('story-reply-language').value=storyReplyLanguage(thread);
-            document.getElementById('story-roleplay-fidelity').checked=thread?.roleplayFidelity!==false;
-            document.getElementById('story-intimate-scene-detail').checked=thread?.intimateSceneDetail===true;
-            const _presetSel=document.getElementById('story-prompt-preset'); if(_presetSel)_presetSel.value=presetById(thread)?.id||'';
             document.getElementById('author-note-modal-frequency').value=authorNoteFrequency(thread);
             document.getElementById('author-note-modal-enabled').checked=authorNoteActive(thread);
-            document.getElementById('author-note-modal-max-tokens').value=state.maxTokens||512;
             document.getElementById('author-note-modal-save-status').textContent='';
             refreshAuthorNoteModalControls();
         }
@@ -896,39 +913,28 @@
             document.getElementById('an-enabled').checked=authorNoteActive(thread);
             refreshAuthorNoteControls();
         }
-        async function saveAuthorNoteFromElements(textId,freqId,enabledId,maxTokensId,saveStoryOptions=false){
-            const thread=state.threads.find(t=>t.id===state.activeThreadId);
+        async function saveStorySettings(thread,values){
+            for(const [field,value] of Object.entries(values)){
+                if(value===undefined)delete thread[field];
+                else thread[field]=value;
+            }
+            return saveState();
+        }
+        async function saveAuthorNoteFromElements(textId,freqId,enabledId){
+            const thread=activeThread();
             if(!thread){alert("Open a story before saving its Author's Note.");return false;}
             const freq=Number(document.getElementById(freqId).value);
             if(!Number.isInteger(freq)||freq<0||freq>1000){alert('Frequency must be a whole number from 0 to 1000.');return false;}
-            thread.authorNote=document.getElementById(textId).value;
-            thread.anFrequency=freq;
-            thread.authorNoteEnabled=document.getElementById(enabledId).checked && freq>0;
-            if(saveStoryOptions){
-                const language=document.getElementById('story-reply-language').value;
-                if(STORY_REPLY_LANGUAGES.has(language))thread.replyLanguage=language;
-                else delete thread.replyLanguage;
-                if(document.getElementById('story-roleplay-fidelity').checked)delete thread.roleplayFidelity;
-                else thread.roleplayFidelity=false;
-                if(document.getElementById('story-intimate-scene-detail').checked)thread.intimateSceneDetail=true;
-                else delete thread.intimateSceneDetail;
-                const _ppSel=document.getElementById('story-prompt-preset');
-                if(_ppSel){const pp=_ppSel.value; if(pp)thread.promptPreset=pp; else delete thread.promptPreset;}
+            const saved=await saveStorySettings(thread,{
+                authorNote:document.getElementById(textId).value,
+                anFrequency:freq,
+                authorNoteEnabled:document.getElementById(enabledId).checked&&freq>0
+            });
+            if(activeThread()?.id===thread.id){
+                syncAuthorNotePanelFromThread(activeThread());
+                syncAuthorNoteModalFromThread(activeThread());
             }
-            const maxReply=Number(document.getElementById(maxTokensId).value);
-            if(Number.isInteger(maxReply)&&maxReply>=128&&maxReply<=32768){
-                state.maxTokens=maxReply;
-                document.getElementById('cfg-output').value=maxReply;
-                document.getElementById('sampling-max-output').value=maxReply;
-                document.getElementById('max-tokens').value=maxReply;
-                const modalMax=document.getElementById('author-note-modal-max-tokens');if(modalMax)modalMax.value=maxReply;
-            }
-            syncAuthorNotePanelFromThread(thread);
-            syncAuthorNoteModalFromThread(thread);
-            const saved=await saveState();
-            refreshAuthorNoteControls();
-            refreshAuthorNoteModalControls();
-            setStatus(saved ? "Author's Note saved to this story." : "Author's Note server save could not be confirmed.", saved ? 'status-good' : 'status-warning');
+            setStatus(saved ? "Author's Note saved to this story." : "Author's Note portable save could not be confirmed.", saved ? 'status-good' : 'status-warning');
             return saved;
         }
         const storyReplyLanguageSelect=document.getElementById('story-reply-language');
@@ -937,7 +943,7 @@
         document.getElementById('an-frequency').addEventListener('input',refreshAuthorNoteControls);
         document.getElementById('author-note-modal-enabled').addEventListener('change',refreshAuthorNoteModalControls);
         document.getElementById('author-note-modal-frequency').addEventListener('input',refreshAuthorNoteModalControls);
-        document.getElementById('save-an').onclick = ()=>saveAuthorNoteFromElements('author-note','an-frequency','an-enabled','max-tokens');
+        document.getElementById('save-an').onclick = ()=>saveAuthorNoteFromElements('author-note','an-frequency','an-enabled');
 
         function openCharModal(charId) { 
             const char = state.characters[charId]; state.editingCharId = charId; editCharAvatar = char.avatar || 'none';
@@ -954,7 +960,7 @@
             state.characters[id].name = document.getElementById('edit-name').value; state.characters[id].firstMes = document.getElementById('edit-firstmes').value; state.characters[id].mainPrompt = document.getElementById('edit-main').value; state.characters[id].personality = document.getElementById('edit-personality').value; state.characters[id].description = document.getElementById('edit-description').value; state.characters[id].scenario = document.getElementById('edit-scenario').value; state.characters[id].examples = document.getElementById('edit-examples').value; state.characters[id].charNote = document.getElementById('edit-cnote').value; state.characters[id].noteDepth = parseInt(document.getElementById('edit-depth').value) || 0; state.characters[id].noteRole = document.getElementById('edit-role').value; state.characters[id].postHistory = document.getElementById('edit-post').value; 
             if(editCharAvatar) state.characters[id].avatar = editCharAvatar;
             state.characters[id].greetingVideoEnabled = document.getElementById('edit-greeting-enabled').checked;
-            await saveState(); closeCharModal(); renderLibrary(); if(state.activeCharId === id) selectCharacter(id); 
+            await saveState(); closeCharModal(); renderLibrary(); renderThreads(); if(state.activeCharId === id) selectCharacter(id); 
         };
 function chatNearBottom(win){return win.scrollHeight-win.clientHeight-win.scrollTop<=160;}
 function scrollToBottom(force=true) {
@@ -1072,6 +1078,8 @@ function scrollToBottom(force=true) {
                     noteDepth:depthPrompt.depth!==undefined?depthPrompt.depth:4,noteRole:depthPrompt.role||'system',
                     avatar:'none',characterBook:extractBook(d.character_book || json.character_book || {})
                 };
+                if(Array.isArray(d.tags))imported.tags=d.tags.filter(tag=>typeof tag==='string').map(tag=>tag.trim()).filter(Boolean);
+                if(typeof d.creator_notes==='string')imported.creatorNotes=d.creator_notes;
                 const pins=ext.multiverse_rp?.pinned_facts;
                 if(pins!==undefined && (!Array.isArray(pins)||!pins.every(validCharacterPin)))
                     throw Error('Character pins must be a list of non-empty, single-line facts.');
@@ -1183,10 +1191,10 @@ function scrollToBottom(force=true) {
             document.getElementById('avatar-upload-zone').classList.add('hidden');
             const saved=await saveState();
             renderLibrary();
-            await openCharacterDefault(imported.id);
             const pins=storyPinnedFacts({pinnedFacts:imported.defaultPinnedFacts});
             const result=`Character imported with ${imported.characterBook.entries.length} lorebook entries and ${pins.length} default pinned facts.`;
             alert(saved?result:result+' Check the storage status.');
+            await openCharacterDefault(imported.id);
         }
 
         async function importReviewedCharacter(){
@@ -1273,62 +1281,134 @@ function scrollToBottom(force=true) {
             if(state.pendingCharData)await completeCharacterImport(state.pendingCharData);
         };
 
-        function renderLibrary() { 
-            const lib = document.getElementById('char-library'); lib.innerHTML = ''; 
-            Object.values(state.characters).forEach(char => { 
-                const container = document.createElement('div'); container.className = `flex items-center gap-2 p-1 rounded-lg transition ${state.activeCharId === char.id ? 'bg-blue-600 text-white' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:border-slate-600'}`; 
-                const btn = document.createElement('button'); btn.className = "flex items-center gap-2 flex-grow text-left text-xs truncate py-1 px-2"; btn.innerHTML = `<img src="${escHtml(safeUrl(char.avatar !== 'none' ? char.avatar : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=='))}" class="w-6 h-6 rounded-lg object-cover"> <span class="truncate">${escHtml(char.name)}</span>`; btn.onclick = () => openCharacterDefault(char.id); 
-                const actions = document.createElement('div'); actions.className = "flex gap-1 pr-1"; 
-                const edBtn = document.createElement('button'); edBtn.className = "px-2 py-1 text-[9px] bg-slate-700 rounded hover:bg-slate-600 transition text-white"; edBtn.innerText = "Edit"; edBtn.onclick = (e) => { e.stopPropagation(); openCharModal(char.id); }; 
-                const delBtn = document.createElement('button'); delBtn.className = "px-2 py-1 text-[9px] bg-red-900/40 rounded hover:bg-red-600 transition text-red-300 hover:text-white"; delBtn.innerText = "Del"; delBtn.onclick = (e) => { e.stopPropagation(); deleteCharacter(char.id); }; 
-                actions.appendChild(edBtn); actions.appendChild(delBtn); container.appendChild(btn); container.appendChild(actions); lib.appendChild(container); 
-            });
-            if(document.body.classList.contains('character-home-open')) renderCharacterHome();
+        const characterPicker=document.getElementById('character-picker');
+        const pickerList=document.getElementById('character-picker-list');
+        const pickerSearch=document.getElementById('character-picker-search');
+        const pickerManage=document.getElementById('character-picker-manage');
+        const pickerActions=document.getElementById('character-picker-actions');
+        const pickerSelection=document.getElementById('character-picker-selection');
+        const pickerZoom=document.getElementById('character-picker-zoom');
+        const pickerEdit=document.getElementById('character-picker-edit');
+        const pickerDelete=document.getElementById('character-picker-delete');
+        const pickerFallbackPortrait=document.getElementById('sidebar-character-portrait').getAttribute('src');
+        let pickerManagedId=null;
+
+        function pickerPortrait(char){
+            return (char.avatar && char.avatar!=='none' && safeUrl(char.avatar)) || pickerFallbackPortrait;
+        }
+        function openCharacterPicker(){
+            if(characterPicker.open)return;
+            closeStoryQuickMenu();
+            pickerSearch.value='';
+            pickerManage.setAttribute('aria-pressed','false');
+            pickerManagedId=null;
+            renderCharacterPicker();
+            pickerList.scrollTop=0;
+            characterPicker.showModal();
+        }
+        function renderCharacterPicker(){
+            const managing=pickerManage.getAttribute('aria-pressed')==='true';
+            const query=pickerSearch.value.trim().toLocaleLowerCase();
+            const characters=Object.values(state.characters);
+            const matches=characters.filter(char=>String(char.name||'').toLocaleLowerCase().includes(query))
+                .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+            if(!matches.some(char=>char.id===pickerManagedId))pickerManagedId=null;
+            const target=pickerManagedId && state.characters[pickerManagedId];
+            pickerManage.disabled=characters.length===0;
+            pickerActions.hidden=!managing;
+            pickerSelection.textContent=target?(target.name||'Unnamed character'):'Choose a character to manage';
+            for(const button of [pickerZoom,pickerEdit,pickerDelete])button.disabled=!target;
+
+            const focusedId=document.activeElement?.dataset.pickerCharacter;
+            const tiles=document.createDocumentFragment();
+            let focusedTile=null;
+            for(const char of matches){
+                const name=char.name||'Unnamed character';
+                const tile=homeMake('button','picker-character');
+                tile.type='button';
+                tile.dataset.pickerCharacter=char.id;
+                tile.setAttribute('aria-label',name);
+                tile.setAttribute('aria-pressed',String(char.id===(managing?pickerManagedId:state.activeCharId)));
+                const img=characterImage(char,'',true);
+                const label=homeMake('span','picker-character-name',name);
+                label.setAttribute('aria-hidden','true');
+                tile.append(img,label);
+                tile.addEventListener('click',()=>{
+                    if(managing){pickerManagedId=char.id;renderCharacterPicker();return;}
+                    if(generatingThread)return;
+                    characterPicker.close();
+                    openCharacterDefault(char.id);
+                });
+                if(char.id===focusedId)focusedTile=tile;
+                tiles.appendChild(tile);
+            }
+            if(!matches.length){
+                const empty=homeMake('p','picker-empty',query?'No characters match your search.':'No characters yet. Import a character to start.');
+                empty.setAttribute('role','status');
+                tiles.appendChild(empty);
+            }
+            pickerList.replaceChildren(tiles);
+            if(focusedId)(focusedTile||pickerSearch).focus({preventScroll:true});
+        }
+        function renderLibrary(){
+            if(characterPicker.open)renderCharacterPicker();
+            if(document.body.classList.contains('character-home-open'))renderCharacterHome();
+            if(libraryDetail.open && !state.characters[libraryDetailId])libraryDetail.close();
         }
 
-        function renderThreads() { 
-    const list = document.getElementById('thread-list'); 
-    list.innerHTML = ''; 
-    storiesByRecency().forEach(t => { 
-        const div = document.createElement('div'); 
-        div.className = `group flex items-center justify-between p-2 rounded-lg cursor-pointer transition ${state.activeThreadId === t.id ? 'bg-slate-700 text-white' : 'bg-slate-900 border border-slate-800 text-slate-500 hover:bg-slate-800'}`; 
-        
-        // We create the HTML structure here
-        div.innerHTML = `
-            <span class="text-xs truncate flex-grow">${escHtml(t.title)}</span>
-            <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button class="rename-btn p-1 text-[10px] bg-slate-700 text-slate-300 rounded hover:bg-blue-600 hover:text-white transition" title="Rename Story">✏️</button>
-                <button class="del-btn p-1 text-[10px] bg-slate-700 text-red-400 rounded hover:bg-red-600 hover:text-white transition" title="Delete Story">&times;</button>
-            </div>`; 
-        
-        // HANDLE CLICKING THE ROW (Selects the story)
-        div.onclick = (e) => { 
-            if(e.target.closest('.rename-btn') || e.target.closest('.del-btn')) return; 
-            selectThread(t.id); 
-        }; 
+        document.getElementById('sidebar-character-picker').addEventListener('click',openCharacterPicker);
+        document.getElementById('character-picker-close').addEventListener('click',()=>characterPicker.close());
+        characterPicker.addEventListener('click',event=>{
+            if(event.target===characterPicker)characterPicker.close();
+        });
+        pickerSearch.addEventListener('input',()=>{renderCharacterPicker();pickerList.scrollTop=0;});
+        pickerManage.addEventListener('click',()=>{
+            const managing=pickerManage.getAttribute('aria-pressed')!=='true';
+            pickerManage.setAttribute('aria-pressed',String(managing));
+            pickerManagedId=managing?state.activeCharId:null;
+            renderCharacterPicker();
+        });
+        document.getElementById('character-picker-import').addEventListener('click',()=>{
+            characterPicker.close();
+            document.getElementById('json-import').click();
+        });
+        pickerZoom.addEventListener('click',()=>{
+            const char=state.characters[pickerManagedId];if(!char)return;
+            characterPicker.close();
+            zoomAvatar(pickerPortrait(char));
+        });
+        pickerEdit.addEventListener('click',()=>{
+            const id=pickerManagedId;if(!state.characters[id])return;
+            characterPicker.close();
+            openCharModal(id);
+        });
+        pickerDelete.addEventListener('click',()=>{
+            if(state.characters[pickerManagedId])deleteCharacter(pickerManagedId);
+        });
 
-        // HANDLE RENAME BUTTON CLICK
-        div.querySelector('.rename-btn').onclick = (e) => { 
-            e.stopPropagation(); // Prevents selecting the story when clicking rename
-            const newName = prompt("Enter new story name:", t.title); 
-            if (newName && newName !== t.title) { 
-                t.title = newName; 
-                if(state.activeThreadId===t.id){document.getElementById('selected-story-label').textContent=t.title;document.getElementById('story-context-text').textContent=t.title;}
-                saveState(); 
-                renderThreads();
-                if(!document.getElementById('story-history-overlay').classList.contains('hidden'))renderStoryHistory(); 
-            } 
-        }; 
-
-        // HANDLE DELETE BUTTON CLICK
-        div.querySelector('.del-btn').onclick = (e) => { 
-            e.stopPropagation(); // Prevents selecting the story when clicking delete
-            deleteThread(t.id); 
-        }; 
-
-        list.appendChild(div); 
-    }); 
-}
+        function renderThreads(){
+            const list=document.getElementById('thread-list');
+            const seen=new Set(),rows=document.createDocumentFragment();
+            for(const story of storiesByRecency()){
+                const char=state.characters[story.charId];
+                if(!char || seen.has(char.id) || !story.history?.some(message=>message.role==='user'))continue;
+                seen.add(char.id);
+                const name=char.name||'Unnamed character';
+                const row=homeMake('button','recent-character');row.type='button';
+                row.dataset.recentCharacter=char.id;
+                row.title=story.title||name;
+                if(story.id===state.activeThreadId)row.setAttribute('aria-current','true');
+                row.append(characterImage(char,'',true),homeMake('span','',name));
+                row.addEventListener('click',()=>{
+                    if(generatingThread)return;
+                    selectThread(story.id);
+                    if(window.innerWidth<=800)setMobileView('chat');
+                });
+                rows.appendChild(row);
+            }
+            list.replaceChildren(rows);
+            document.getElementById('recent-chats').hidden=!seen.size;
+        }
 
         async function deleteThread(id) {
             const target=state.threads.find(t=>t.id===id);if(!target||target===generatingThread)return false;
@@ -1344,7 +1424,7 @@ function scrollToBottom(force=true) {
             if(!document.getElementById('story-history-overlay').classList.contains('hidden'))renderStoryHistory();
             return true;
         }
-        async function deleteCharacter(id) { if (!confirm("Delete this character?")) return; if (state.activeCharId === id) selectCharacter(null); delete state.characters[id]; await saveState(); renderLibrary(); }
+        async function deleteCharacter(id) { if (!confirm("Delete this character?")) return; if (state.activeCharId === id) selectCharacter(null); delete state.characters[id]; await saveState(); renderLibrary(); renderThreads(); }
         function selectCharacter(id) { 
             state.activeCharId = id; if(!id) { document.getElementById('header-name').innerText = "Select Character"; document.getElementById('header-avatar').src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=='; } else { const char = state.characters[id]; document.getElementById('header-name').innerText = char.name; document.getElementById('header-avatar').src = char.avatar !== 'none' ? char.avatar : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=='; } 
             const portrait=document.getElementById('sidebar-character-portrait');
@@ -1372,32 +1452,73 @@ function scrollToBottom(force=true) {
             return saveState();
         }
 
-        async function createNewThread() {
-            const charId=state.activeCharId;
+        const newStoryDialog=document.getElementById('new-story-dialog');
+        document.getElementById('new-story-cancel').onclick=()=>newStoryDialog.close();
+        let creatingStory=false;
+        function chooseStoryStyle(char){
+            document.getElementById('new-story-title').textContent='New story with '+char.name;
+            const styles=[{id:'',label:'Default',summary:'Straightforward replies guided by the character card.'},...Object.values(PROMPT_PRESETS)];
+            const choices=styles.map(style=>{
+                const option=homeMake('label','new-story-style');
+                const radio=document.createElement('input');
+                radio.type='radio';
+                radio.name='story-style';
+                radio.value=style.id;
+                radio.checked=style.id==='';
+                const caption=homeMake('span');
+                caption.append(homeMake('strong','',style.label),homeMake('small','',style.summary));
+                option.append(radio,caption);
+                return option;
+            });
+            document.getElementById('new-story-styles').replaceChildren(...choices);
+            newStoryDialog.returnValue='';
+            return new Promise(resolve=>{
+                newStoryDialog.addEventListener('close',()=>{
+                    const selected=newStoryDialog.querySelector('input:checked');
+                    resolve(newStoryDialog.returnValue==='start'&&selected?selected.value:null);
+                },{once:true});
+                newStoryDialog.showModal();
+            });
+        }
+        async function createNewThread(charId=state.activeCharId) {
+            if(creatingStory||generatingThread)return;
             const char=state.characters[charId];
-            if(!char)return alert('Select a character first!');
-            const previousThread=activeThread();
-            const createdAt=new Date().toISOString();
+            if(!char)return alert('Select a character first.');
+            creatingStory=true;
+            try{
+                const preset=await chooseStoryStyle(char);
+                if(preset!==null)await startStory(charId,preset);
+            }finally{
+                creatingStory=false;
+            }
+        }
+        async function startStory(charId,preset) {
+            const original=state.characters[charId];
+            if(!original)return;
+            const previousThread=activeThread(),previousCharacter=state.activeCharId;
             let hasGreeting=false;
-            if(char.greetingVideoEnabled!==false){
+            if(original.greetingVideoEnabled!==false){
                 try {hasGreeting=(await greetingInfo(charId,true)).exists===true;}catch(err){console.warn('Optional greeting unavailable:',err.message);}
             }
-            if(state.characters[charId]!==char)return;
+            const char=state.characters[charId];
+            if(!char)return;
+            const createdAt=new Date().toISOString();
             const number=state.threads.filter(t=>t.charId===charId).length+1;
             const newT={id:'thr_'+genId(),charId,title:`${char.name} - Story ${number}`,createdAt,history:[],authorNote:'',anFrequency:1,authorNoteEnabled:true,lorebook:{},memorySummaries:[],greetingVideo:hasGreeting};
+            if(preset)newT.promptPreset=preset;
             const defaultPins=storyPinnedFacts({pinnedFacts:char.defaultPinnedFacts});
             if(defaultPins.length)newT.pinnedFacts=defaultPins.join('\n');
             if(char.firstMes)newT.history.push({role:'assistant',text:char.firstMes,mid:genId()});
             state.threads.push(newT);
-            if(state.activeCharId!==charId||activeThread()!==previousThread){
+            if(state.activeCharId!==previousCharacter||activeThread()!==previousThread){
                 renderThreads();
                 if(document.body.classList.contains('character-home-open'))renderCharacterHome();
                 await saveState();
                 return;
             }
-            const saved=selectThread(newT.id,{showGreeting:hasGreeting});
+            selectThread(newT.id,{showGreeting:hasGreeting});
             if(window.innerWidth<=800)setMobileView('chat');
-            await saved;
+            await saveState();
         }
 
         const storyQuickMenu=document.getElementById('story-quick-menu');
@@ -1512,7 +1633,7 @@ function scrollToBottom(force=true) {
                 const imported={id:'thr_'+genId(),charId:char.id,title,createdAt:new Date().toISOString(),history,authorNote:String(story.authorNote||''),anFrequency:authorNoteFrequency(story),authorNoteEnabled:story.authorNoteEnabled!==false,lorebook:story.lorebook&&typeof story.lorebook==='object'?story.lorebook:{},memorySummaries:[]};
                 const language=storyReplyLanguage(story);
                 if(language)imported.replyLanguage=language;
-                if(story.roleplayFidelity===false)imported.roleplayFidelity=false;
+                if(story.narrativePacing===true)imported.narrativePacing=true;
                 if(story.intimateSceneDetail===true)imported.intimateSceneDetail=true;
                 const preset=presetById(story);
                 if(preset)imported.promptPreset=preset.id;
@@ -2046,7 +2167,7 @@ function scrollToBottom(force=true) {
             const thread=activeThread();
             const reply=thread?.history.at(-1);
             if(generatingThread||reply?.role!=='assistant')return;
-            const userText=thread.history.at(-2)?.text||'Regenerate the response.';
+            const userText=thread.history.findLast(message=>message.role==='user')?.text||'';
             await runStream(thread,userText,{reply,regenerate:true});
         }
 
@@ -3421,27 +3542,28 @@ function scrollToBottom(force=true) {
             while(start>0&&costs[start-1]<=budget){start--;budget-=costs[start];}
             return start;
         }
-        const SCENE_STYLE_GUIDANCE = [
-            "Write the next beat of the current scene. Let speech, gestures, and ordinary actions carry emotion. Give each character their own voice and reasons to act, using their card and established relationships. Leave the player’s next decision open.",
-            "Use explicit player corrections and pinned facts for continuity. The card and persona supply identities, relationships, and starting history. Events in the chat establish what has changed. Read summaries and retrieved memories in that light. Add detail to the scene as it happens and leave unstated past events open. Keep guesses, sarcasm, and disputed claims distinct from confirmed events.",
-            "Put a single italicized header above each new reply with this layout. Replace the example values with the current scene’s values:",
-            "*[🕰️ 7:52 AM | 🗓️ Tuesday, September 9, 2025 | 📍 Library - Front Steps | ⛅ Overcast, 61°F ]*",
-            "Carry forward the scene’s established date, time, place, and weather. If the opening leaves those details open, choose plausible values that fit the setting and use them consistently. Advance the clock only as much as the scene warrants. When continuing an existing reply, continue from the last line and leave its header in place."
-        ].join('\n\n');
-        const SIMULATION_TURN_BOUNDARIES = [
-            'Play one immediate beat. Let NPCs take initiative, then end the reply at the first meaningful chance for the player to speak, choose, or act. An invitation, request, or genuine question that calls for a player response is a stopping point. End there, before showing what would happen if the player went along with it. Keep the clock and location on that beat.',
-            'Use the player’s latest turn to decide how far the scene may move. A stated action authorizes that action and its immediate consequences. For example, if the player says they drive home, show the arrival. If an NPC then says “Come inside,” stop there. The player chooses whether to cross the threshold or join the conversation. Follow an explicit time skip to the moment the player chose, then resume one beat at a time.',
-            'Separate when something began, how long it lasted, and when a character learned about it. Treat a revelation as knowledge gained in this scene unless an earlier disclosure is established. A person’s private history can predate the relationship. A long period of private feeling or trust does not establish an earlier confession, the listener’s earlier awareness, or extra years together. React to what was just revealed and ask when it happened if the timing matters.',
-        ].join(' ');
+        const NARRATIVE_PACING = [
+            'Maintain autonomous characters, independent NPC activity, and natural story progression.',
+            'Keep most responses around 120–220 words. Longer responses are appropriate when a scene genuinely requires them, but avoid excessive narration.',
+            'Advance the story one meaningful scene or development at a time. Do not compress hours of activity, multiple confrontations, major revelations, and several locations into a single response unless the player explicitly requests a time skip.',
+            'NPCs should continue acting independently, but allow events to unfold through interaction rather than lengthy narrative summaries.',
+            'End responses at natural opportunities for {{user}} to participate. Never control {{user}} or invent significant facts about their past.',
+            'Preserve established continuity. Introduce new developments gradually, allowing important discoveries, conflicts, and consequences to emerge through gameplay.'
+        ].join('\n');
         const PROMPT_PRESETS = {
-            'scene-style': { id:'scene-style', label:'Scene Style', text:SCENE_STYLE_GUIDANCE },
+            'scene-style': {
+                id:'scene-style',label:'Scene Style',summary:'Play the current scene through dialogue, gestures, and action.',
+                text:'Write the current scene through dialogue, gestures, and action. Use the voices and relationships established in the cards and story.'
+            },
             'story-simulation': {
-                id:'story-simulation', label:'Story Simulation', trackContinuity:true,
-                text:[SCENE_STYLE_GUIDANCE,
-                    "Bring established appointments, promises, plans, unresolved disagreements, and practical obligations into play as they become relevant to the current beat. Let NPCs initiate actions for their own reasons. Carry the player character’s actions forward from the player’s turns. Changes in trust, affection, or resentment should follow identifiable events and can take more than one turn.",
-                    "Track what each person saw or was told, and when they learned it. Let characters draw tentative conclusions from what they know. Keep those conclusions attributed to the person drawing them and leave the underlying history open.",
-                    "People can pursue their established plans while the viewpoint is elsewhere. Reveal a development through a plausible encounter, message, report, or observable consequence. Preserve uncertainty about what the viewpoint has yet to learn. Leave contested motives and major shared backstory open until established in play."
-                ].join('\n\n'),
+                id:'story-simulation',label:'Story Simulation',trackContinuity:true,
+                summary:'Follow the timeline, what each character knows, and how their plans and relationships develop.',
+                text:[
+                    'Use each card’s voice, motives, boundaries, and relationships. Let dialogue, actions, and consequences carry emotion. Bring established plans and tensions into play when relevant, and let trust and conflicts change through interaction.',
+                    'Use explicit player corrections, pinned facts, and established events to resolve conflicts with older summaries or guesses. Track what happened, when it happened, and whom each person heard it from. Keep a character’s inference separate from what they know. Show off-screen developments through what the viewpoint can observe or learn.',
+                    'Follow the player’s stated actions and time skips. Leave the player’s words, thoughts, decisions, and unstated history to them.'
+                ].join('\n'),
+                openPacing:'Let NPCs pursue their own plans. Give connected developments room to unfold when the scene and the player’s actions support them.'
             },
         };
 
@@ -3456,24 +3578,19 @@ function scrollToBottom(force=true) {
             const maxInput=config.maxContext-maxOutput-1024-reservedTokens;
             if(maxInput<1000)throw Error('Context too small. Increase maximum context.');
             const preset=playerDraft?null:presetById(thread);
+            const narrativePacing=!playerDraft&&thread.narrativePacing===true;
             let systemPrompt;
             if(playerDraft){
                 systemPrompt=`[PLAYER REPLY DRAFT]\nWrite one possible next message as ${state.persona.name||"the player"}. Match their recent messages and persona. Write only their own dialogue or actions in their usual format. Leave all NPC dialogue and reactions for the next story reply. Keep established relationships, timeline and facts. Respond to the current scene without a scene header or commentary.\nPersona: ${state.persona.desc||""}\nScene partner for reference: ${char.name}. ${char.description||""}`;
             }else{
                 systemPrompt=`${char.mainPrompt||''}\n\nYou are ${char.name}.\nPersonality: ${char.personality||''}\nDescription: ${char.description||''}\nScenario: ${char.scenario||''}\nExamples: ${char.examples||''}\nUser is ${state.persona.name}: ${state.persona.desc}`;
                 if(preset)systemPrompt+=`\n\n[PROMPT PRESET \u2014 ${preset.label}]\n${preset.text}`;
-
-                // Character fidelity: general execution constraints, not a replacement for
-                // the imported card, Author's Note, or any story-specific instructions.
-                // Kept inside the character system prompt so it is not mistaken for dialogue.
-                if(thread.roleplayFidelity!==false){
-                    systemPrompt+=`\n\n[ROLEPLAY FIDELITY]: Portray ${char.name} as a distinct, imperfect person with independent goals, boundaries, limited knowledge, and their established voice. React naturally through choices, small actions, dialogue and subtext, not repeated explanations of emotions, therapy-like monologues, instant agreement or automatic forgiveness. Allow defensiveness, misunderstandings, disagreement, and consequences to persist where warranted; resolve major conflicts through interaction across multiple turns, not a single tidy speech. NPCs have agency, but never decide the player character's words, thoughts, actions, history or feelings. Respect established facts, relationships, chronology and unresolved tension; do not fill gaps by confidently inventing past events. Leave a natural opening for the player to respond.`;
-                }
+                if(preset?.openPacing&&!narrativePacing)systemPrompt+='\n'+preset.openPacing;
             }
             let postHistory=!playerDraft&&char.postHistory?'[POST-HISTORY INSTRUCTION]: '+char.postHistory:'';
             const replyLanguage=STORY_REPLY_LANGUAGES.get(storyReplyLanguage(thread));
             if(replyLanguage){
-                const languageInstruction=`\n\n[REPLY LANGUAGE] Write narration and dialogue in ${replyLanguage}, including when the character card has a different default language or dialect. Preserve proper names, established foreign expressions, and intentional multilingual dialogue where appropriate.`;
+                const languageInstruction=`\n\n[REPLY LANGUAGE] Write in ${replyLanguage}. Keep the character’s dialect, expressions, and intentional language switches.`;
                 if(postHistory)postHistory+=languageInstruction;
                 else systemPrompt+=languageInstruction;
             }
@@ -3488,13 +3605,20 @@ function scrollToBottom(force=true) {
             if(postHistory)notes.push({role:'system',content:postHistory});
             if(!playerDraft&&authorNoteActive(thread)&&thread.authorNote){
                 const userTurns=thread.history.filter(m=>m.role==='user').length;
-                if(userTurns>0&&userTurns%authorNoteFrequency(thread)===0)
-                    notes.push({role:'system',content:'[AUTHOR NOTE]: '+thread.authorNote});
+                if(userTurns>0&&userTurns%authorNoteFrequency(thread)===0){
+                    let note=thread.authorNote;
+                    if(narrativePacing){
+                        note=note.replace(/\r\n/g,'\n').replace('**NARRATIVE PACING**\n'+NARRATIVE_PACING,'').trim();
+                    }
+                    if(note)notes.push({role:'system',content:'[AUTHOR NOTE]: '+note});
+                }
             }
             if(!playerDraft&&thread.intimateSceneDetail===true){
-                notes.push({role:'system',content:`[INTIMATE SCENE DETAIL]\nAlways describe sex scenes in extreme, explicit, and highly detailed erotic prose. Include vivid descriptions of bodies, sensations, sounds, smells, tastes, and emotions. ${char.name} should escalate the eroticism naturally. Never summarize or fade to black during intimate scenes — always write them out fully and sensually allowing ${state.persona.name||'the player'} to finish the scene themselves.`});
+                notes.push({role:'system',content:'[INTIMATE SCENE DETAIL] During established intimate scenes, use more sensory detail and follow the pace set in the interaction.'});
             }
-            if(preset?.trackContinuity)notes.push({role:'system',content:SIMULATION_TURN_BOUNDARIES});
+            if(narrativePacing){
+                notes.push({role:'system',content:'[NARRATIVE PACING]\n'+NARRATIVE_PACING.replaceAll('{{user}}',()=>state.persona.name||'the player')});
+            }
             const noteTokens=notes.reduce((sum,m)=>sum+msgTokens(m),characterNote?msgTokens(characterNote):0);
             const baseTokens=messages.reduce((sum,m)=>sum+msgTokens(m),0)+noteTokens+lateLore.reduce((sum,m)=>sum+msgTokens(m),0);
             let available=maxInput-baseTokens;
@@ -3589,6 +3713,172 @@ function scrollToBottom(force=true) {
             if(',.;:!?)]}/'.includes(after[0]) || '-–—/('.includes(before.at(-1)))return '';
             return ' ';
         }
+        const SCENE_FIELDS=['time','date','location','weather'];
+        const SCENE_EMPTY_FIELD=/^(?:[-—–]+|unchanged|unknown(?: time| date| location| weather)?|time|date|location|weather)?$/i;
+        const SCENE_CLOCK=/^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?$/i;
+        const SCENE_WEATHER_CUES=[
+            [/\b(?:thunder rumbles|lightning flashes|thunderstorm)\b/i,'Thunderstorms'],
+            [/\b(?:drizzl(?:e|es|ing)|light rain)\b/i,'Drizzle'],
+            [/\b(?:raindrops|raining|rain (?:falls|lashes|hits|beats|pours|patters))\b/i,'Rain'],
+            [/\b(?:snowing|snowflakes|snow falls)\b/i,'Snow'],
+            [/\b(?:overcast|dark clouds overhead)\b/i,'Overcast'],
+            [/\b(?:fog rolls|fog hangs|foggy)\b/i,'Foggy'],
+            [/\b(?:clear skies|cloudless sky)\b/i,'Clear'],
+            [/\b(?:sunlight|sunshine|catches the sun|the sun (?:beats|shines))\b/i,'Sunny']
+        ];
+        const SCENE_DATE_FORMAT=new Intl.DateTimeFormat('en-US',{
+            timeZone:'UTC',weekday:'long',year:'numeric',month:'long',day:'numeric'
+        });
+        const SCENE_TIME_FORMAT=new Intl.DateTimeFormat('en-US',{
+            timeZone:'UTC',hour:'numeric',minute:'2-digit',hour12:true
+        });
+        function takeSceneHeader(text){
+            const match=text.match(/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)\s*([^\]\r\n]{0,320})\]\*{0,3}/u);
+            if(!match)return {fields:{},body:text};
+            const fields={};
+            for(const [index,part] of match[1].split('|').slice(0,4).entries()){
+                const value=part.trim();
+                let field=SCENE_FIELDS[index];
+                if(/^📍/u.test(value))field='location';
+                else if(/^(?:🗓️?|📅|📆)/u.test(value))field='date';
+                else if(index>1&&fields.location)field='weather';
+                const detail=value.replace(/^(?:🗓️?|📅|📆|📍)\s*/u,'').trim();
+                if(detail.length<=100&&!SCENE_EMPTY_FIELD.test(detail)){
+                    fields[field]=detail;
+                }
+            }
+            const date=sceneDateStamp(fields.date);
+            if(Number.isFinite(date))fields.date=SCENE_DATE_FORMAT.format(date);
+            else delete fields.date;
+            if(fields.time&&!Number.isFinite(sceneClockWindow(fields.time)[0]))delete fields.time;
+            return {fields,body:text.slice(match[0].length).trimStart()};
+        }
+        function sceneNarration(text){
+            return text.replace(/"[^"\n]*"|“[^”\n]*”/g,'');
+        }
+        function narratedSceneLocation(text,openingScenario=''){
+            const narration=sceneNarration(text);
+            const label=narration.match(/^\s*\*{0,3}(?:current location|location|setting):\s*([^\n*|\]]{1,100})/im);
+            if(label&&!SCENE_EMPTY_FIELD.test(label[1].trim()))return label[1].trim();
+            const transitions=narration.matchAll(/\b(?:steps?|walks?|ducks?|climbs?|gets?|go(?:es)?|heads?|emerges?)\s+(into|through|out of)\s+(?:the |a |an )?(passenger (?:seat|side)|driver(?:'s|’s)? seat|car|truck|prison exit|public exit|main entrance|parking lot|kitchen|living room|bedroom|foyer|hallway|garage|lobby|apartment)\b/gi);
+            const transition=Array.from(transitions).at(-1);
+            if(!transition)return '';
+            const direction=transition[1].toLowerCase(),latest=transition[2].toLowerCase();
+            if(/^(?:passenger|driver|car$)/.test(latest))return direction==='out of'?'Outside the car':'Inside the car';
+            if(/^(?:prison|public) exit$/.test(latest)){
+                // A card can name the venue while its opening greeting just says "the prison exit".
+                const facility=openingScenario.match(/\b(?:prison|public) exit of ([A-Z][\w’'-]*(?: [A-Z][\w’'-]*){1,8})\b/);
+                if(facility)return facility[1]+' — public exit';
+            }
+            return direction==='out of'?'Outside the '+latest:latest[0].toUpperCase()+latest.slice(1);
+        }
+        function narratedSceneWeather(text){
+            const narration=sceneNarration(text);
+            const label=narration.match(/^\s*\*{0,3}(?:current weather|weather):\s*([^\n*|\]]{1,100})/im);
+            if(label&&!SCENE_EMPTY_FIELD.test(label[1].trim()))return label[1].trim();
+            const condition=SCENE_WEATHER_CUES.find(([pattern])=>pattern.test(narration))?.[1];
+            const temperature=narration.match(/-?\d{1,3}(?:\.\d+)?\s*°\s*[CF]\b/i)?.[0];
+            return [condition,temperature].filter(Boolean).join(', ');
+        }
+        function sceneFromHistory(history,openingScenario=''){
+            // Headers travel with their messages through imports, edits, deletes, and regeneration.
+            const scene={};
+            for(let i=history.length-1;i>=0&&SCENE_FIELDS.some(field=>!scene[field]);i--){
+                const message=history[i];
+                if((message.role!=='assistant'&&message.role!=='user')||typeof message.text!=='string')continue;
+                const {fields,body}=takeSceneHeader(message.text);
+                for(const field of SCENE_FIELDS)scene[field]??=fields[field];
+                if(!scene.location){
+                    const location=narratedSceneLocation(body,i===0?openingScenario:'');
+                    if(location)scene.location=location;
+                }
+                if(!scene.weather)scene.weather=narratedSceneWeather(body)||undefined;
+            }
+            return scene;
+        }
+        function formatSceneHeader({time,date,location,weather}){
+            return `*[🕰️ ${time||'—'} | 🗓️ ${date||'—'} | 📍 ${location||'—'} | ${weather||'—'}]*`;
+        }
+        function sceneClockMinutes(time){
+            const twentyFourHour=time?.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+            if(twentyFourHour)return Number(twentyFourHour[1])*60+Number(twentyFourHour[2]);
+            const match=time?.match(SCENE_CLOCK);
+            if(!match||Number(match[1])<1||Number(match[1])>12)return NaN;
+            return (Number(match[1])%12+(match[3].toLowerCase()==='p'?12:0))*60+Number(match[2]||0);
+        }
+        function sceneDateStamp(date){
+            const value=date?.replace(/(\d)(?:st|nd|rd|th)\b/gi,'$1');
+            if(!value||!/\b\d{4}\b/.test(value)||!/\b\d{1,2}\b/.test(value))return NaN;
+            return Date.parse(value+' UTC');
+        }
+        function sceneClockWindow(time){
+            const minutes=sceneClockMinutes(time);
+            if(Number.isFinite(minutes))return [minutes,minutes];
+            const daypart=time?.toLowerCase().match(/\b(midnight|morning|noon|afternoon|evening|night)\b/)?.[1];
+            const dayparts={midnight:[0,0],morning:[0,719],noon:[720,720],afternoon:[720,1079],evening:[1080,1259],night:[1260,1439]};
+            return dayparts[daypart]||[NaN,NaN];
+        }
+        function playerSceneTime(text,scene){
+            const explicitHeader=takeSceneHeader(text).fields;
+            if(Object.keys(explicitHeader).length)return explicitHeader;
+            const narrative=sceneNarration(text);
+            const nextDay=narrative.match(/(?:^|[\n.!?*]\s*)(?:the )?(?:next|following) (morning|afternoon|evening|day)\b/i);
+            const date=sceneDateStamp(scene.date);
+            if(nextDay){
+                const daypart=nextDay[1].toLowerCase();
+                return {
+                    time:daypart==='day'?null:daypart[0].toUpperCase()+daypart.slice(1),
+                    date:Number.isFinite(date)?SCENE_DATE_FORMAT.format(date+86400000):undefined
+                };
+            }
+            const elapsed=narrative.match(/(?:^|[\n.!?*]\s*)(\d{1,3})\s*(minutes?|hours?)\s+(?:later|pass(?:es|ed)?)\b/i);
+            const minutes=sceneClockMinutes(scene.time);
+            if(elapsed&&Number.isFinite(minutes)){
+                const offset=Number(elapsed[1])*(elapsed[2].toLowerCase().startsWith('hour')?60:1);
+                const stamp=(Number.isFinite(date)?date:0)+(minutes+offset)*60000;
+                return {time:SCENE_TIME_FORMAT.format(stamp),date:Number.isFinite(date)?SCENE_DATE_FORMAT.format(stamp):undefined};
+            }
+            const stated=narrative.match(/(?:^|[\n.!?*]\s*)(?:it(?:’s|'s| is)(?: now)?|the time is)\s+(\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?)(?=\s|$|[,.!?*])/i);
+            if(stated&&Number.isFinite(sceneClockMinutes(stated[1])))return {time:SCENE_TIME_FORMAT.format(sceneClockMinutes(stated[1])*60000)};
+            if(/\b(?:disappear(?:s|ed)?|vanish(?:es|ed)?|head(?:s|ed)?|drive(?:s|n)?|drove|walk(?:s|ed)?|step(?:s|ped)?)\s+into the night\b|(?:^|[\n.!?*]\s*)night (?:falls|has fallen)\b/i.test(narrative)){
+                return {time:'Night',date:scene.date};
+            }
+            return {};
+        }
+        function sceneHeaderReminder(previous,cue){
+            const current=Object.fromEntries(Object.entries({...previous,...cue}).filter(([,value])=>value));
+            const cueText=Object.values(cue).filter(Boolean).join(' | ');
+            const establishClock=(!current.time||!current.date)
+                ?' Fill missing clock fields from the opening or recent narration. If unspecified, establish a plausible in-world time and full calendar date (weekday, month, day and year).'
+                :'';
+            return {
+                role:'system',
+                content:'[SCENE HEADER] Start with scene values in this format, then write the reply on a new line. Carry established details forward unless the scene changes. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. If weather is unspecified, choose plausible in-world conditions for the place and season. Keep plans and memories separate from the current scene.'+establishClock+'\n'+formatSceneHeader(current)+
+                    (cueText?'\nUse these details from the latest player turn: '+cueText:'')
+            };
+        }
+        function sceneReplyText(text,previous,cue,openingDate){
+            const {fields,body}=takeSceneHeader(text);
+            const scene={...previous,...fields};
+            scene.location=fields.location||narratedSceneLocation(body)||previous.location;
+            scene.weather=fields.weather||previous.weather||narratedSceneWeather(body)||'Clear';
+            const oldDate=sceneDateStamp(previous.date), newDate=sceneDateStamp(scene.date);
+            const sameDate=scene.date===previous.date||newDate===oldDate;
+            if(newDate<oldDate||(sameDate&&sceneClockWindow(scene.time)[1]<sceneClockWindow(previous.time)[0])){
+                scene.time=previous.time;
+                scene.date=previous.date;
+            }
+            for(const field of SCENE_FIELDS)if(cue[field])scene[field]=cue[field];
+            if(cue.time===null&&!fields.time)delete scene.time;
+            scene.time||='12:00 PM';
+            scene.date||=openingDate;
+            const storyText=stripSceneHeaders(body);
+            return {text:formatSceneHeader(scene)+(storyText.trim()?'\n\n'+storyText:''),body:storyText};
+        }
+        function stripSceneHeaders(text){
+            for(let body=takeSceneHeader(text).body;body!==text;body=takeSceneHeader(text).body)text=body;
+            return text;
+        }
         async function runStream(thread,text,{reply,regenerate=false}={}){
             if(generatingThread)return;
             generatingThread=thread;
@@ -3605,8 +3895,6 @@ function scrollToBottom(force=true) {
             // Save a new user turn even if prompt construction fails. Edits to an existing reply
             // are committed only after the model produces a replacement or continuation.
             const pendingSave=reply?null:saveState();
-            // Don't save an invented user turn. This instruction only exists in the outgoing API request.
-            const transient=continuation?{role:'user',content:'Continue the immediately preceding assistant response exactly where it stopped. Do not repeat existing text, reset the scene, recap, or speak for the user. Output only the continuation.'}:null;
             const originalText=reply?.text||'';
             const pendingUser=reply?null:thread.history.at(-1);
             let bubble,group;
@@ -3615,7 +3903,14 @@ function scrollToBottom(force=true) {
             try{
                 const promptThread=regenerate?{...thread,history:thread.history.slice(0,-1)}:thread;
                 if(regenerate)invalidateRollingMemory(promptThread,reply.mid);
-                const reservedTokens=transient?msgTokens(transient):0;
+                const previousScene=continuation?null:sceneFromHistory(promptThread.history,char?.scenario||'');
+                const timeCue=previousScene?playerSceneTime(text,previousScene):null;
+                const createdAt=Date.parse(thread.createdAt);
+                const openingDate=SCENE_DATE_FORMAT.format(Number.isFinite(createdAt)?createdAt:Date.now());
+                // A regenerated reply starts from the scene before the original answer.
+                const transient=continuation?{role:'user',content:'Continue the immediately preceding assistant response exactly where it stopped. Do not repeat existing text, add a scene header, reset the scene, recap, or speak for the user. Output only the continuation.'}:
+                    sceneHeaderReminder(previousScene,timeCue);
+                const reservedTokens=msgTokens(transient);
                 const request=buildMessages(promptThread,char,text,reservedTokens);
                 if(activeThread()===thread){
                     if(reply){
@@ -3628,7 +3923,8 @@ function scrollToBottom(force=true) {
                     if(bubble)scrollToBottom();
                 }
                 await Promise.all([pendingSave,addSemanticRecall(request,promptThread,text,reply?.mid,Boolean(continuation))]);
-                if(transient){request.messages.push(transient);request.estimated+=reservedTokens;}
+                request.messages.push(transient);
+                request.estimated+=reservedTokens;
                 if(activeThread()===thread)refreshUsage(request.estimated);
                 if(!state.threads.includes(thread))return;
                 const doStream = samplerForCurrentModel().stream !== false;
@@ -3640,7 +3936,11 @@ function scrollToBottom(force=true) {
                 // whole bubble from the full text (O(n^2) over a reply). Text is never dropped: deltas
                 // accumulate immediately and flushStreamRender() paints the latest text.
                 let renderQueued=false;
-                const streamText=()=>continuation?originalText+continuationJoin(originalText,accumulated)+accumulated:accumulated;
+                function replyContent(){
+                    if(!continuation)return sceneReplyText(accumulated,previousScene,timeCue,openingDate);
+                    const body=stripSceneHeaders(accumulated);
+                    return {text:originalText+continuationJoin(originalText,body)+body,body};
+                }
                 function flushStreamRender(force){
                     // The frame callback and the timer both target the same batch; the loser finds nothing queued.
                     // (The end-of-stream call passes force=true to paint the final text unconditionally.)
@@ -3648,7 +3948,9 @@ function scrollToBottom(force=true) {
                     renderQueued=false;
                     if(!streamPainting||!bubble?.isConnected||activeThread()!==thread)return;
                     const follow=chatNearBottom(win);
-                    applyRichText(bubble,streamText());
+                    const partialHeader=/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)?[^\]\r\n]*$/u;
+                    if(force!==true&&(partialHeader.test(accumulated)||/^\s*\*{0,3}$/.test(accumulated)))return;
+                    applyRichText(bubble,replyContent().text);
                     if(follow)scrollToBottom();
                 }
                 function scheduleStreamRender(){
@@ -3701,26 +4003,28 @@ function scrollToBottom(force=true) {
                     finishReason=packet.choices?.[0]?.finish_reason||null;
                     flushStreamRender(true);
                 }
-                if(!accumulated.trim())throw Error('Model returned no text. Check the API response format.');
+                const result=replyContent();
+                if(!result.body.trim())throw Error('Model returned no reply text.');
                 const missingEnd=doStream&&!sawDone&&!finishReason;
                 if(regenerate&&missingEnd&&usesNanoGPT())throw Error('The stream ended before the replacement reply finished');
                 const streamWarning=finishReason==='length'?'Reply reached its output limit. Use Continue to finish it.':
                     (streamError||missingEnd)?'Reply may have been cut off. Use Continue to finish it.':'';
+                const replyNotice=streamWarning;
                 if(streamError)console.warn('Reply stream interrupted:',streamError);
                 if(!state.threads.includes(thread))return;
                 if(reply){
-                    reply.text=streamText();
+                    reply.text=result.text;
                     if(!continuation)delete reply.simState;
                     thread.updatedAt=replyActivityAt;
                     if(reply.text!==originalText)flagRememberedFacts(thread,[reply]);
                     invalidateRollingMemory(thread,reply.mid);
-                }else thread.history.push({role:'assistant',text:accumulated,mid:genId()});
+                }else thread.history.push({role:'assistant',text:result.text,mid:genId()});
                 streamPainting=false;
                 await saveState();completed=!streamWarning;
                 // Swap in the finished message without rebuilding the whole conversation.
                 finalizeStreamedMessage(thread,reply,group);
                 if(activeThread()===thread){
-                    if(streamWarning){
+                    if(replyNotice){
                         const message=reply||thread.history.at(-1);
                         const finished=Array.from(win.querySelectorAll('.message-bubble[data-message-id]'))
                             .find(element=>element.dataset.messageId===message.mid);
@@ -3729,11 +4033,11 @@ function scrollToBottom(force=true) {
                             const notice=document.createElement('p');
                             notice.className='setting-note status-warning';
                             notice.setAttribute('role','status');
-                            notice.textContent=streamWarning;
+                            notice.textContent=replyNotice;
                             finished.after(notice);
                             if(follow)scrollToBottom();
                         }
-                        setStatus(streamWarning,'status-warning');
+                        setStatus(replyNotice,'status-warning');
                     }
                     refreshUsage(request.estimated);
                     if(reply){renderPinnedFactsEditor();renderThreads();}
@@ -3953,18 +4257,6 @@ function scrollToBottom(force=true) {
             const authorNoteInput=document.getElementById('author-note-modal-text');
             const authorNoteSave=document.getElementById('author-note-modal-save');
             const authorNoteStatus=document.getElementById('author-note-modal-save-status');
-            (function injectPromptPresetPicker(){
-                const m=document.getElementById('author-note-modal'); if(!m) return;
-                const anchor=m.querySelector('label[for="story-reply-language"]');
-                const block=anchor?anchor.closest('.setting-block'):null;
-                const row=document.createElement('div'); row.className='setting-block';
-                const lab=document.createElement('label'); lab.className='setting-label'; lab.setAttribute('for','story-prompt-preset'); lab.textContent='Prompt preset';
-                const sel=document.createElement('select'); sel.className='setting-input'; sel.id='story-prompt-preset';
-                sel.add(new Option('None (Multiverse defaults)',''));
-                for(const p of Object.values(PROMPT_PRESETS)) sel.add(new Option(p.label,p.id));
-                row.appendChild(lab); row.appendChild(sel);
-                if(block&&block.parentNode) block.parentNode.insertBefore(row,block); else m.appendChild(row);
-            })();
 
             let noteCopyStory=null;
             function closeAuthorNoteModal(){
@@ -4054,11 +4346,65 @@ function scrollToBottom(force=true) {
                 }
                 authorNoteSave.disabled=true;
                 try{
-                    const saved=await saveAuthorNoteFromElements('author-note-modal-text','author-note-modal-frequency','author-note-modal-enabled','author-note-modal-max-tokens',true);
+                    const saved=await saveAuthorNoteFromElements('author-note-modal-text','author-note-modal-frequency','author-note-modal-enabled');
                     if(saved)closeAuthorNoteModal();
                     else authorNoteStatus.textContent='Could not confirm the save. Check the settings or try again.';
                 }finally{
                     authorNoteSave.disabled=false;
+                }
+            });
+        })();
+        (() => {
+            const trigger=document.getElementById('composer-story-settings');
+            const modal=document.getElementById('story-settings-modal');
+            const form=document.getElementById('story-settings-form');
+            const preset=document.getElementById('story-prompt-preset');
+            const language=document.getElementById('story-reply-language');
+            const pacing=document.getElementById('story-narrative-pacing');
+            const detail=document.getElementById('story-intimate-scene-detail');
+            const status=document.getElementById('story-settings-status');
+            const save=form.querySelector('[type="submit"]');
+            let storyId;
+            for(const option of Object.values(PROMPT_PRESETS))preset.add(new Option(option.label,option.id));
+            function close(){
+                modal.classList.add('hidden');
+                const menu=document.getElementById('composer-options');
+                (menu.open?trigger:menu.querySelector('summary')).focus();
+            }
+            trigger.addEventListener('click',()=>{
+                const thread=activeThread();
+                if(!thread){alert('Open a story before editing its settings.');return;}
+                storyId=thread.id;
+                preset.value=presetById(thread)?.id||'';
+                language.value=storyReplyLanguage(thread);
+                pacing.checked=thread.narrativePacing===true;
+                detail.checked=thread.intimateSceneDetail===true;
+                status.textContent='';
+                modal.classList.remove('hidden');
+                preset.focus();
+            });
+            document.getElementById('story-settings-close').addEventListener('click',close);
+            document.getElementById('story-settings-cancel').addEventListener('click',close);
+            modal.addEventListener('click',event=>{if(event.target===modal)close();});
+            modal.addEventListener('keydown',event=>{if(event.key==='Escape')close();});
+            form.addEventListener('submit',async event=>{
+                event.preventDefault();
+                if(save.disabled)return;
+                const thread=activeThread();
+                if(thread?.id!==storyId){status.textContent='The active story changed. Reopen story settings.';return;}
+                status.textContent='Saving…';
+                save.disabled=true;
+                try{
+                    const saved=await saveStorySettings(thread,{
+                        promptPreset:preset.value||undefined,
+                        replyLanguage:language.value||undefined,
+                        narrativePacing:pacing.checked||undefined,
+                        intimateSceneDetail:detail.checked||undefined
+                    });
+                    if(saved){setStatus('Story settings saved.','status-good');close();}
+                    else status.textContent=document.getElementById('storage-status').textContent||'Could not confirm the save.';
+                }finally{
+                    save.disabled=false;
                 }
             });
         })();
@@ -4091,7 +4437,7 @@ function scrollToBottom(force=true) {
         document.getElementById('user-input').addEventListener('input',updateSendButtonMode);
         document.getElementById('send-btn').onclick=sendMessage;
         document.getElementById('composer-player-draft').onclick=draftPlayerReply;
-        document.getElementById('new-thread-btn').onclick=createNewThread;
+        document.getElementById('new-thread-btn').onclick=()=>createNewThread();
         document.getElementById('auto-mem-btn').onclick=autoRemember;
         document.getElementById('import-lore-btn').onclick=()=>document.getElementById('lore-import-file').click();
         document.getElementById('lore-import-file').onchange=async e=>{await importStandaloneLore(e.target.files[0]);e.target.value='';};
@@ -4221,8 +4567,12 @@ function scrollToBottom(force=true) {
                 openWorkspaceTab('ai-panel');
             }else if(btn.dataset.mobileTab==='stories'){
                 closeWorkspacePanel();setMobileView('chat');openStoryHistory();
+            }else if(btn.dataset.mobileTab==='characters'){
+                closeWorkspacePanel();openCharacterPicker();
             }else{
-                closeWorkspacePanel();setMobileView(btn.dataset.mobileTab);
+                closeWorkspacePanel();
+                if(btn.dataset.mobileTab==='chat' && activeThread())closeCharacterHome();
+                setMobileView(btn.dataset.mobileTab);
             }
         }));
         setMobileView('chat');
@@ -4260,8 +4610,7 @@ function scrollToBottom(force=true) {
         document.getElementById('close-workspace').addEventListener('click',closeWorkspacePanel);
         document.getElementById('settings-backdrop').addEventListener('click',closeWorkspacePanel);
         document.addEventListener('keydown',event=>{if(event.key==='Escape')closeWorkspacePanel();});
-        document.getElementById('sidebar-toggle').addEventListener('click',()=>{if(window.innerWidth<=800){setMobileView('characters');return;}document.getElementById('sidebar').classList.toggle('sidebar-open');});
-        document.getElementById('thread-list').addEventListener('click',e=>{if(window.innerWidth<=800 && !e.target.closest('.rename-btn,.del-btn'))setMobileView('chat');});
+        document.getElementById('sidebar-toggle').addEventListener('click',openCharacterPicker);
         const UI_KEY='multiverse_studio_ui_v1';
         const UI_DEFAULT={theme:'midnight',portrait:'regular',width:'wide',font:'regular'};
         function readUiPrefs(){
@@ -4589,8 +4938,6 @@ function scrollToBottom(force=true) {
             }
             if(raw===state.maxTokens)return;
             state.maxTokens=raw;
-            document.getElementById('cfg-output').value=raw;
-            document.getElementById('max-tokens').value=raw;
             refreshUsage();
             try{
                 const saved=await saveState();

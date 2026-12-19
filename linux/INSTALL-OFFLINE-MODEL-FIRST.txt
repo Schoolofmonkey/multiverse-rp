@@ -1,0 +1,83 @@
+MULTIVERSE RP — LINUX / DIETPI
+Unified backend and offline BGE model
+
+The only Multiverse RP backend is multiverse-gallery.service on TCP 5003.
+It serves stories (/load and /save), Gallery, settings, backup, and recall.
+Apache serves the frontend. The bundled model goes outside the web root.
+
+CURRENT RELEASE
+v63z adds the Character Library, a style picker for new stories, separate
+Story settings, automatic scene headers and improved /sd scene prompts.
+See CHANGELOG.md for the full rundown and upgrade instructions.
+
+Named cloud providers can use the authenticated Gallery service on port 5003
+for chat and model lists. If Gallery is disconnected, a named provider can
+be reached directly when its endpoint allows browser access. Custom and local
+endpoints are contacted by the browser. Vertex AI needs the project endpoint
+and a Google OAuth access token. Perplexity uses its Sonar-compatible endpoint.
+Use the selected provider's setup guide for account-specific requirements.
+
+ComfyUI setup needs a server URL and an imported API-format workflow.
+Its avatar loader is ETN_LoadImageBase64. The workflow needs the placeholders
+%char_avatar%, %prompt%, %width%, %height%, and %seed%.
+
+UPDATE AN EXISTING UNIFIED INSTALLATION
+
+1. Retain an independent backup of the current files, stories, settings and
+   Gallery media. Compare the current story counts to an authenticated GET
+   /load before the update, then check the same counts afterwards.
+2. From multiverse-rp/ copy these paths into the existing /var/www/html/:
+     index.html
+     static/ (the full directory, including its subdirectories)
+     multiverse_gallery_server.py
+     multiverse_provider_relay.py
+     providers.json
+     multiverse_full_backup.py
+     multiverse_vector_memory.py
+     multiverse_backgrounds.py
+     multiverse_comfy_bridge.py
+     setup-semantic-recall.sh
+     restore-multiverse.sh
+     multiverse-gallery.service
+   Keep the existing char/ and /var/lib/multiverse-rp/ data. Use the existing
+   multiverse-gallery.service if it already starts the unified server on 5003.
+3. Copy offline-model/ from the ZIP root into /var/lib/multiverse-rp/ as
+   /var/lib/multiverse-rp/offline-model/. Keep it outside Apache.
+4. For full backup access, provision the separate key:
+     sudo python3 -I /var/www/html/multiverse_full_backup.py provision-key
+   Retrieve it directly on the host and enter it in Gallery -> Backup
+   Everything. It is separate from the Gallery key and remains in the page
+   only until the page is reloaded.
+5. To enable Semantic Recall, run:
+     sudo bash /var/www/html/setup-semantic-recall.sh
+   It tests the local model, then restarts the unified service. If skipping
+   optional recall setup, restart the unified service after the file update:
+     sudo systemctl restart multiverse-gallery.service
+6. Hard-refresh the frontend. Check story counts before editing, then verify a
+   disposable story change survives a reload. Check Gallery and Memory status.
+
+CLEAN INSTALLATION ON DEBIAN / DIETPI
+
+1. Install Apache and Python 3 with the distribution package manager.
+2. Place the application paths listed above in /var/www/html/ and
+   install the included multiverse-gallery.service into /etc/systemd/system/.
+   Create service-owned data folders on the fresh machine:
+     sudo install -d -o www-data -g www-data -m 0750 /var/www/html/char /var/lib/multiverse-rp
+     sudo systemctl daemon-reload
+     sudo systemctl enable --now apache2.service multiverse-gallery.service
+3. The unified service creates its Gallery access key on first boot. Retrieve
+   it directly on the host from /var/lib/multiverse-rp/gallery_access_key.
+   In the frontend under Gallery, enter the port-5003 address and that key,
+   then choose Test and connect. Use the same server address on later visits.
+   Keep both the web page and the backend restricted to your trusted network.
+4. Follow the model and separate backup-key steps above. A fresh server has
+   no snapshot until initial publication. Import an existing story backup,
+   or create a disposable story and use Publish stories to server in the
+   storage bar. Confirm the destination, then verify save and reload.
+5. For a full restore, use the trusted restore tooling from this release.
+   See README-LINUX-FULL-BACKUP.txt.
+
+The model files are bundled. On a clean OS, Apache, Python, FastEmbed and
+its platform dependencies must already be installed or available via your
+normal package mirrors. The model validation and app inference use local
+files. See README-SEMANTIC-RECALL.txt.

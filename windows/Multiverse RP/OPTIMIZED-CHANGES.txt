@@ -1,0 +1,18 @@
+Multiverse RP Windows Portable — Claude-optimized frontend adaptation
+
+Includes:
+- Incremental chat rendering and streaming throttling
+- Cached, split HTML/CSS/JS and offline static Tailwind utilities
+- Enhanced lorebook, rolling memory, tabbed global notes, Author Note pop-out
+- Story-aware /sd scene and /sd face image prompts
+- Gallery improvements: media streaming, HTTP Range, ETags, optional Pillow thumbnails
+- Restored CSS utility: active:scale-95 (send-button press effect)
+
+Installer: unzip to a NEW folder, run Setup Runtime.bat if necessary,
+then Start Multiverse RP.bat. Back up and retain Data/ from your previous
+Windows portable if upgrading. Do not merge Linux and Windows Data folders.
+
+Tests cover syntax and local HTTP API smoke checks, not a live NanoGPT/ComfyUI session.
+
+Current source: multiverse-rp.zip (verified 2026-11-27)
+Tailwind-lite CSS is the exact user-supplied DeepSeek-fixed version; active:scale-95 appears once.

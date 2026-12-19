@@ -1,0 +1,42 @@
+Optional local speech with Kokoro and KoboldCpp
+
+Run KoboldCpp on the computer where you open Multiverse RP. If you already
+have KoboldCpp and Kokoro running, skip straight to the Voice settings below.
+
+1. Use your existing KoboldCpp launcher or get it from the official releases.
+   https://github.com/LostRuins/koboldcpp/releases/latest
+2. In the KoboldCpp launcher, choose Load Config and open Kokoro TTS.kcppt.
+   Then click Launch. KoboldCpp downloads Kokoro (~198 MB) on first use.
+   If you already downloaded Kokoro_no_espeak_Q4.gguf, select it in
+   Audio > TTS Model before clicking Launch.
+3. Open Multiverse RP > Voice > Local speech API.
+   Speech server URL  http://127.0.0.1:5001/v1
+   Model              kokoro
+   Default voice      af_sarah
+   API key            Leave blank for the supplied local profile.
+4. Try Test voice, save, then use Play below a reply. Adjust Playback speed
+   to taste. Try af_heart or af_bella for a different character voice.
+
+The supplied profile listens only on the computer running KoboldCpp. If
+Helium is on Windows and Multiverse is hosted on Linux, run KoboldCpp on
+Windows and keep the URL above. If you run KoboldCpp on a different machine
+from your browser, set KoboldCpp's listen address for your LAN and enter
+that machine's address in Voice instead.
+
+Kokoro TTS.kcppt runs Kokoro on the CPU. Multiverse contacts the speech
+server when you use Test voice, Play, or enable automatic playback.
+KoboldCpp and the model download separately from their authors.
+
+KoboldCpp speech setup and model credits
+https://koboldcpp.net/docs/features/text-to-speech/
+https://huggingface.co/koboldcpp/tts/blob/main/Kokoro_no_espeak_Q4.gguf
+https://huggingface.co/hexgrad/Kokoro-82M
+
+Optional GPU setup
+
+Use KoboldCpp v1.125.1 or later. In Load Config, select Kokoro GPU.kcppt.
+Check Use Vulkan in Quick Launch and TTS Use GPU in Audio, then launch.
+The profile downloads about 270 MB from ggml-org on first use. Set the
+Voice URL, model and character voice as shown above.
+https://huggingface.co/ggml-org/Kokoro-82M-GGUF
+https://github.com/LostRuins/koboldcpp/releases/tag/v1.125.1

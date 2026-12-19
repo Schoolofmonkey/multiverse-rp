@@ -1,0 +1,12 @@
+{
+  "istemplate": true,
+  "host": "127.0.0.1",
+  "port": 5001,
+  "usevulkan": [
+    0
+  ],
+  "ttsgpu": true,
+  "ttsmodel": "https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/ed4a98e/Kokoro-82M-F32.gguf",
+  "ttswavtokenizer": "https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/ed4a98e/mmproj-Kokoro-82M-F16.gguf",
+  "launch": false
+}
