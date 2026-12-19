@@ -70,3 +70,15 @@ This is a public preview. If something breaks, open an issue with the build, you
 - **Windows Portable** runs on your PC and keeps stories, settings, and media in its `Data` folder.
 - **Linux Complete** keeps the story library on your server. Connect browsers on your network to the same library and use the included full backup and restore tools.
 - Both editions include story export and recovery. The store checks save revisions to help prevent an older tab from overwriting a newer story.
+- 
+## Screenshots
+<img width="2519" height="1942" alt="2026-12-19 18_32_27-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/e8210f43-1841-43a2-a9ea-b12fcaf8100a" />
+<img width="2521" height="1825" alt="2026-12-19 18_35_56-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/353210ff-0e43-43ce-9301-00c98a703b66" />
+<img width="2531" height="1485" alt="2026-12-19 18_34_38-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/703338a6-6791-4735-8a59-59c3c1d0739f" />
+<img width="796" height="1956" alt="2026-12-19 18_35_46-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/082fe3ba-89b3-4d34-ac10-2c98033395a5" />
+<img width="757" height="1842" alt="2026-12-19 18_35_01-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/b16eaadd-4519-40da-8899-c966c2d88acf" />
+<img width="771" height="1828" alt="2026-12-19 18_34_47-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/82233b13-9065-44d3-b4a7-1438f0d823e2" />
+
+
+
+
