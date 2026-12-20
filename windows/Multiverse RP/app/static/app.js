@@ -70,8 +70,9 @@
         const escHtml = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
         const safeUrl = s => String(s || '').startsWith('data:image/') || /^https?:\/\//i.test(s || '') ? s : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg==';
         let editCharAvatar = null;
+        let editSceneReference='';
         const AVATAR_CROP_MODES={square:{w:512,h:512,label:'Square 1:1'},portrait45:{w:640,h:800,label:'Portrait 4:5'},portrait34:{w:768,h:1024,label:'Portrait 3:4'}};
-        const avatarCropState={source:'',img:null,mode:'portrait45',zoom:1,panX:0,panY:0,callback:null,title:'Crop character portrait'};
+        const avatarCropState={source:'',img:null,mode:'portrait45',zoom:1,panX:0,panY:0,callback:null,title:'Crop character portrait',host:null};
         function avatarCropLayout(){
             const mode=AVATAR_CROP_MODES[avatarCropState.mode]||AVATAR_CROP_MODES.portrait45;
             const stage=document.getElementById('avatar-crop-stage');
@@ -111,20 +112,38 @@
             preview.removeAttribute('style');
         }
         function closeAvatarCropper(){
-            document.getElementById('avatar-crop-modal').classList.add('hidden');
+            const modal=document.getElementById('avatar-crop-modal');
+            modal.classList.add('hidden');
+            const host=avatarCropState.host;
+            if(host){
+                avatarCropState.returnMarker.replaceWith(modal);
+                avatarCropState.returnMarker=null;
+                avatarCropState.host=null;
+                if(host.open)host.close();
+            }
             avatarCropState.callback=null;
             if(avatarCropState.source.startsWith('blob:'))URL.revokeObjectURL(avatarCropState.source);
             avatarCropState.source='';avatarCropState.img=null;
         }
         async function openAvatarCropper(source, callback, opts={}){
             const img=new Image(); img.src=source; await img.decode();
-            avatarCropState.source=source; avatarCropState.img=img; avatarCropState.mode=opts.mode||'portrait45'; avatarCropState.zoom=1; avatarCropState.panX=0; avatarCropState.panY=0; avatarCropState.callback=callback; avatarCropState.title=opts.title||'Crop character portrait';
+            const modal=document.getElementById('avatar-crop-modal');
+            avatarCropState.source=source; avatarCropState.img=img; avatarCropState.mode=opts.mode||'portrait45'; avatarCropState.zoom=opts.zoom??1; avatarCropState.panX=0; avatarCropState.panY=opts.panY??0; avatarCropState.callback=callback; avatarCropState.title=opts.title||'Crop character portrait';
             document.getElementById('avatar-crop-title').textContent=avatarCropState.title;
             document.getElementById('avatar-crop-mode').value=avatarCropState.mode;
-            document.getElementById('avatar-crop-zoom').value='100';
+            const zoom=document.getElementById('avatar-crop-zoom');
+            zoom.max=String(opts.maxZoom??260);
+            zoom.value=String(avatarCropState.zoom*100);
             document.getElementById('avatar-crop-panx').value='0';
-            document.getElementById('avatar-crop-pany').value='0';
-            document.getElementById('avatar-crop-modal').classList.remove('hidden');
+            document.getElementById('avatar-crop-pany').value=String(avatarCropState.panY*100);
+            if(opts.host){
+                avatarCropState.host=opts.host;
+                avatarCropState.returnMarker=document.createComment('portrait cropper');
+                modal.before(avatarCropState.returnMarker);
+                opts.host.append(modal);
+            }
+            modal.classList.remove('hidden');
+            if(opts.host){opts.host.showModal();zoom.focus();}
             renderAvatarCropPreview();
         }
         function avatarCropResult(){
@@ -443,7 +462,7 @@
         }
         // Character-first start and story chooser: only UI state, never saved in story JSON.
         const libraryDetail=document.getElementById('library-detail');
-        let libraryDetailId=null;
+        let libraryDetailId=null,showingGroupLibrary=false;
         function closeCharacterHome(){
             if(libraryDetail.open)libraryDetail.close();
             const wasOpen=document.body.classList.contains('character-home-open');
@@ -465,7 +484,7 @@
         }
         async function openCharacterDefault(id){
             if(!state.characters[id]||generatingThread)return;
-            const previous=recentStoryForCharacter(id);
+            const previous=storiesByRecency(id).find(story=>storyCast(story).length<=1);
             if(!previous)return createNewThread(id);
             selectThread(previous.id);
             if(window.innerWidth<=800)setMobileView('chat');
@@ -482,7 +501,7 @@
             }
             closeStoryQuickMenu();closeStoryHistory();
             if(typeof galleryToggleRail==='function')galleryToggleRail(false);
-            renderCharacterHome();
+            showLibraryView(false);
             if(window.innerWidth<=800)setMobileView('chat');
             home.scrollTop=0;
         }
@@ -502,17 +521,62 @@
             image.addEventListener('error',()=>{image.src=pickerFallbackPortrait;},{once:true});
             return image;
         }
+        function storyCastLabel(size){
+            return size>1?'Multi-character · Cast of '+size:'';
+        }
+        function storyListDetails(story,detail){
+            return [storyCastLabel(storyCast(story).length),detail].filter(Boolean).join(' · ');
+        }
+        function showLibraryView(groups){
+            showingGroupLibrary=groups;
+            for(const name of ['characters','groups']){
+                const button=document.getElementById('library-view-'+name);
+                const selected=(name==='groups')===groups;
+                button.setAttribute('aria-pressed',String(selected));
+                button.classList.toggle('secondary',!selected);
+            }
+            document.getElementById('solo-library-panel').hidden=groups;
+            document.getElementById('group-library-panel').hidden=!groups;
+            renderCharacterHome();
+            document.getElementById('character-home').scrollTop=0;
+        }
+        function renderGroupLibrary(){
+            const list=document.getElementById('group-story-list');
+            const cards=document.createDocumentFragment();
+            for(const story of storiesByRecency()){
+                const cast=storyCast(story);
+                const lead=state.characters[story.charId];
+                if(!lead||cast.length<2)continue;
+                const button=libraryButton('',()=>{
+                    if(generatingThread)return;
+                    selectThread(story.id);
+                    if(window.innerWidth<=800)setMobileView('chat');
+                });
+                button.classList.add('group-story-row');
+                button.dataset.groupStory=story.id;
+                const text=homeMake('span','group-story-card-text');
+                text.append(homeMake('strong','',story.title||'Untitled story'),
+                    homeMake('small','',cast.map(card=>card.name).join(', ')));
+                button.append(characterImage(lead,'',true),text);
+                cards.append(button);
+            }
+            if(!cards.childNodes.length)cards.append(homeMake('p','home-empty','No multi-character chats yet.'));
+            list.replaceChildren(cards);
+            document.getElementById('group-library-new').disabled=Object.keys(state.characters).length<2;
+        }
         function libraryButton(text, handler, secondary=true){
             const button=homeMake('button',secondary?'setting-btn secondary':'setting-btn',text);
             button.type='button';button.addEventListener('click',handler);
             return button;
         }
         function renderCharacterHome(){
+            if(showingGroupLibrary){renderGroupLibrary();return;}
             const grid=document.getElementById('home-character-grid');
             const query=document.getElementById('library-search').value.trim().toLocaleLowerCase();
             const sortByRecent=document.getElementById('library-sort').value==='recent';
             const activity=new Map();
             for(const thread of state.threads){
+                if(storyCast(thread).length>1)continue;
                 const previous=activity.get(thread.charId);
                 activity.set(thread.charId,{count:(previous?.count||0)+1,
                     time:Math.max(previous?.time||0,storyActivityTime(thread))});
@@ -536,11 +600,12 @@
                 const text=homeMake('span','home-character-card-body');
                 const count=activity.get(char.id)?.count||0;
                 text.append(homeMake('span','home-character-card-title',name),
-                    homeMake('span','home-character-card-meta',count+' '+(count===1?'story':'stories')));
+                    homeMake('span','home-character-card-meta',count+' '+(count===1?'solo chat':'solo chats')));
                 open.append(characterImage(char,'',true),text);
                 const actions=homeMake('div','library-card-actions');
                 const chat=libraryButton('Chat',()=>openCharacterDefault(char.id),false);
                 chat.setAttribute('aria-label','Chat with '+name);
+                chat.title='Open or start a solo chat';
                 const edit=libraryButton('Edit',()=>openCharModal(char.id));
                 edit.setAttribute('aria-label','Edit '+name);
                 actions.append(chat,edit);
@@ -563,7 +628,7 @@
             }
             const info=homeMake('div');
             const actions=homeMake('div','library-detail-actions');
-            const stories=storiesByRecency(id);
+            const stories=storiesByRecency(id).filter(story=>storyCast(story).length<=1);
             const next=()=>{
                 if(generatingThread||!state.characters[id])return;
                 libraryDetail.close();
@@ -575,7 +640,11 @@
                 createNewThread(id);
             };
             if(stories.length)actions.appendChild(libraryButton('Continue',next,false));
-            actions.append(libraryButton('New story',newStory,stories.length>0),
+            const newGroup=libraryButton('New multi-character chat',()=>{
+                libraryDetail.close();createNewThread(id,true);
+            });
+            newGroup.disabled=Object.keys(state.characters).length<2;
+            actions.append(libraryButton('New solo chat',newStory,stories.length>0),newGroup,
                 libraryButton('Edit card',()=>{libraryDetail.close();if(state.characters[id])openCharModal(id);}));
             info.appendChild(actions);
             if(typeof char.description==='string'&&char.description.trim()){
@@ -588,7 +657,7 @@
             }
             if(stories.length){
                 const section=homeMake('section','library-detail-stories');
-                section.appendChild(homeMake('h3','','Stories'));
+                section.appendChild(homeMake('h3','','Solo chats'));
                 const list=homeMake('div','library-story-list');
                 for(const story of stories){
                     const button=libraryButton('',()=>{
@@ -596,7 +665,8 @@
                         libraryDetail.close();selectThread(story.id);
                     });
                     const count=(story.history||[]).length;
-                    button.append(homeMake('span','',story.title||'Untitled story'),homeMake('small','',count+' '+(count===1?'message':'messages')));
+                    const detail=storyListDetails(story,count+' '+(count===1?'message':'messages'));
+                    button.append(homeMake('span','',story.title||'Untitled story'),homeMake('small','',detail));
                     list.appendChild(button);
                 }
                 section.appendChild(list);info.appendChild(section);
@@ -607,6 +677,9 @@
             libraryDetail.scrollTop=0;
         }
         document.getElementById('topbar-character-home').addEventListener('click',showCharacterHome);
+        document.getElementById('library-view-characters').onclick=()=>showLibraryView(false);
+        document.getElementById('library-view-groups').onclick=()=>showLibraryView(true);
+        document.getElementById('group-library-new').onclick=()=>createNewThread(state.activeCharId,true);
         document.querySelector('.studio-logo').addEventListener('click',showCharacterHome);
         document.getElementById('library-search').addEventListener('input',renderCharacterHome);
         document.getElementById('library-sort').addEventListener('change',renderCharacterHome);
@@ -913,12 +986,23 @@
             document.getElementById('an-enabled').checked=authorNoteActive(thread);
             refreshAuthorNoteControls();
         }
-        async function saveStorySettings(thread,values){
+        async function saveStorySettings(thread,values,branch){
+            const target=branch||thread;
             for(const [field,value] of Object.entries(values)){
-                if(value===undefined)delete thread[field];
-                else thread[field]=value;
+                if(value===undefined)delete target[field];
+                else target[field]=value;
             }
+            if(branch)state.threads.push(branch);
             return saveState();
+        }
+        function makeCastBranch(thread){
+            const stem=(thread.title||'Untitled story')+' (Multi-character)';
+            const titles=new Set(state.threads.filter(story=>story.charId===thread.charId).map(story=>story.title));
+            let title=stem;
+            for(let number=2;titles.has(title);number++)title=stem+' '+number;
+            const branchedAt=new Date().toISOString();
+            // Message IDs are scoped to each story and keep copied summaries and pinned sources linked.
+            return {...structuredClone(thread),id:'thr_'+genId(),title,updatedAt:branchedAt,lastOpenedAt:branchedAt};
         }
         async function saveAuthorNoteFromElements(textId,freqId,enabledId){
             const thread=activeThread();
@@ -947,20 +1031,70 @@
 
         function openCharModal(charId) { 
             const char = state.characters[charId]; state.editingCharId = charId; editCharAvatar = char.avatar || 'none';
+            editSceneReference=char.sceneReferenceAvatar||'';
             document.getElementById('edit-name').value = char.name || ""; document.getElementById('edit-firstmes').value = char.firstMes || ""; document.getElementById('edit-main').value = char.mainPrompt || ""; document.getElementById('edit-personality').value = char.personality || ""; document.getElementById('edit-description').value = char.description || ""; document.getElementById('edit-scenario').value = char.scenario || ""; document.getElementById('edit-examples').value = char.examples || ""; document.getElementById('edit-cnote').value = char.charNote || ""; document.getElementById('edit-depth').value = char.noteDepth ?? 4; document.getElementById('edit-role').value = char.noteRole || "system"; document.getElementById('edit-post').value = char.postHistory || ""; 
+            document.getElementById('edit-default-pins').value=storyPinnedFacts({pinnedFacts:char.defaultPinnedFacts}).join('\n');
             document.getElementById('edit-avatar-preview').src = safeUrl(editCharAvatar !== 'none' ? editCharAvatar : '');
+            document.getElementById('edit-scene-reference-status').textContent='';
+            renderSceneReferenceEditor();
             document.getElementById('char-modal').classList.remove('hidden');
             greetingLoadEditor(charId);
         }
 
-        function closeCharModal() { greetingStopPreview(); document.getElementById('char-modal').classList.add('hidden'); state.editingCharId = null; editCharAvatar = null; }
+        function closeCharModal() { greetingStopPreview(); document.getElementById('char-modal').classList.add('hidden'); state.editingCharId = null; editCharAvatar = null; editSceneReference=''; }
 
+        function renderSceneReferenceEditor(){
+            const preview=document.getElementById('edit-scene-reference-preview');
+            preview.hidden=!editSceneReference;
+            if(editSceneReference)preview.src=editSceneReference;
+            else preview.removeAttribute('src');
+            document.getElementById('edit-scene-reference-crop').disabled=!editCharAvatar||editCharAvatar==='none';
+            document.getElementById('edit-scene-reference-remove').hidden=!editSceneReference;
+        }
+
+        function editedCharacter(character){
+            const value=id=>document.getElementById('edit-'+id).value;
+            return {...character,
+                name:value('name'),firstMes:value('firstmes'),mainPrompt:value('main'),
+                personality:value('personality'),description:value('description'),scenario:value('scenario'),
+                examples:value('examples'),charNote:value('cnote'),noteDepth:parseInt(value('depth'),10)||0,
+                noteRole:value('role'),postHistory:value('post'),avatar:editCharAvatar||character.avatar,
+                sceneReferenceAvatar:editSceneReference,
+                defaultPinnedFacts:pinnedFactLines(value('default-pins')).join('\n'),
+                greetingVideoEnabled:document.getElementById('edit-greeting-enabled').checked
+            };
+        }
+
+        document.getElementById('delete-char-modal').onclick=()=>deleteCharacter(state.editingCharId);
+        document.getElementById('export-char-modal').onclick=()=>{
+            const character=state.characters[state.editingCharId];
+            if(!character)return;
+            const card=editedCharacter(character);
+            const name=card.name.trim();
+            if(!name){alert('Enter a character name first.');return;}
+            const data={
+                name,description:card.description,personality:card.personality,scenario:card.scenario,
+                first_mes:card.firstMes,mes_example:card.examples,system_prompt:card.mainPrompt,
+                post_history_instructions:card.postHistory,creator_notes:card.creatorNotes||'',
+                tags:card.tags||[],alternate_greetings:[],
+                avatar:card.avatar&&card.avatar!=='none'?card.avatar:'',
+                character_book:getCharBook(card),
+                extensions:{depth_prompt:{prompt:card.charNote,depth:card.noteDepth,role:card.noteRole}}
+            };
+            if(card.sceneReferenceAvatar)data.extensions.multiverse_rp={scene_reference:card.sceneReferenceAvatar};
+            const pins=storyPinnedFacts({pinnedFacts:card.defaultPinnedFacts});
+            downloadCharacterCard(characterCardWithPins({spec:'chara_card_v2',spec_version:'2.0',data},pins),name);
+        };
         document.getElementById('save-char-modal').onclick = async () => { 
-            const id = state.editingCharId; if(!id) return; 
-            state.characters[id].name = document.getElementById('edit-name').value; state.characters[id].firstMes = document.getElementById('edit-firstmes').value; state.characters[id].mainPrompt = document.getElementById('edit-main').value; state.characters[id].personality = document.getElementById('edit-personality').value; state.characters[id].description = document.getElementById('edit-description').value; state.characters[id].scenario = document.getElementById('edit-scenario').value; state.characters[id].examples = document.getElementById('edit-examples').value; state.characters[id].charNote = document.getElementById('edit-cnote').value; state.characters[id].noteDepth = parseInt(document.getElementById('edit-depth').value) || 0; state.characters[id].noteRole = document.getElementById('edit-role').value; state.characters[id].postHistory = document.getElementById('edit-post').value; 
-            if(editCharAvatar) state.characters[id].avatar = editCharAvatar;
-            state.characters[id].greetingVideoEnabled = document.getElementById('edit-greeting-enabled').checked;
-            await saveState(); closeCharModal(); renderLibrary(); renderThreads(); if(state.activeCharId === id) selectCharacter(id); 
+            const id=state.editingCharId, character=state.characters[id];
+            if(!character)return;
+            Object.assign(character,editedCharacter(character));
+            const saved=await saveState();
+            closeCharModal();renderLibrary();renderThreads();if(state.activeCharId===id)selectCharacter(id);
+            if(saved&&galleryConnected){
+                try{await ensureCharacterMediaFolder(id);}
+                catch(error){setStatus('Character saved. Could not create its media folder. '+error.message,'status-warning');}
+            }
         };
 function chatNearBottom(win){return win.scrollHeight-win.clientHeight-win.scrollTop<=160;}
 function scrollToBottom(force=true) {
@@ -1056,6 +1190,24 @@ function scrollToBottom(force=true) {
             characterImportReview.showModal();
         }
 
+        function characterRecordFromCard(d){
+            const ext=d.extensions||{},depthPrompt=d.depth_prompt||ext.depth_prompt||{};
+            const card={
+                id:'char_'+genId(),name:d.name,mainPrompt:d.system_prompt||'',
+                personality:d.personality||'',description:d.description||'',scenario:d.scenario||'',
+                examples:d.mes_example||'',firstMes:d.first_mes||(d.alternate_greetings?.[0]||''),
+                postHistory:d.post_history_instructions||'',charNote:depthPrompt.prompt||'',
+                noteDepth:depthPrompt.depth!==undefined?depthPrompt.depth:4,noteRole:depthPrompt.role||'system',
+                avatar:'none',characterBook:extractBook(d.character_book||{})
+            };
+            if(Array.isArray(d.tags))card.tags=d.tags.filter(tag=>typeof tag==='string').map(tag=>tag.trim()).filter(Boolean);
+            if(typeof d.creator_notes==='string')card.creatorNotes=d.creator_notes;
+            const sceneReference=ext.multiverse_rp?.scene_reference;
+            if(typeof sceneReference==='string'&&sceneReference.length<=16*1024*1024&&/^data:image\/(?:png|jpeg|webp);base64,/i.test(sceneReference)){
+                card.sceneReferenceAvatar=sceneReference;
+            }
+            return card;
+        }
         async function handleJsonImport(e) {
             const file=e.target.files[0];
             if(!file)return;
@@ -1069,18 +1221,8 @@ function scrollToBottom(force=true) {
                 if(!d || typeof d!=='object' || typeof d.name!=='string' || !d.name.trim() ||
                     (!('description' in d) && !('first_mes' in d) && !('system_prompt' in d)))
                     throw Error('This does not look like a SillyTavern character card. For standalone lorebooks use World Lore → Import Lorebook JSON.');
-                const ext=d.extensions||{},depthPrompt=d.depth_prompt||ext.depth_prompt||{};
-                const imported={
-                    id:'char_'+genId(),name:d.name,mainPrompt:d.system_prompt||'',
-                    personality:d.personality||'',description:d.description||'',scenario:d.scenario||'',
-                    examples:d.mes_example||'',firstMes:d.first_mes||(d.alternate_greetings?.[0]||''),
-                    postHistory:d.post_history_instructions||'',charNote:depthPrompt.prompt||'',
-                    noteDepth:depthPrompt.depth!==undefined?depthPrompt.depth:4,noteRole:depthPrompt.role||'system',
-                    avatar:'none',characterBook:extractBook(d.character_book || json.character_book || {})
-                };
-                if(Array.isArray(d.tags))imported.tags=d.tags.filter(tag=>typeof tag==='string').map(tag=>tag.trim()).filter(Boolean);
-                if(typeof d.creator_notes==='string')imported.creatorNotes=d.creator_notes;
-                const pins=ext.multiverse_rp?.pinned_facts;
+                const imported=characterRecordFromCard({...d,character_book:d.character_book||json.character_book});
+                const pins=d.extensions?.multiverse_rp?.pinned_facts;
                 if(pins!==undefined && (!Array.isArray(pins)||!pins.every(validCharacterPin)))
                     throw Error('Character pins must be a list of non-empty, single-line facts.');
                 const avatar=typeof d.avatar==='string' && d.avatar.startsWith('data:image')?d.avatar:'';
@@ -1169,18 +1311,22 @@ function scrollToBottom(force=true) {
             return original.data?{...original,data:converted}:converted;
         }
 
-        function downloadReviewedCharacter(){
-            const draft=characterImportDraft;
-            if(!draft||importReviewField('download').disabled)return;
-            const card=characterCardWithPins(draft.json,selectedCharacterPins(draft));
+        function downloadCharacterCard(card,baseName){
             const url=URL.createObjectURL(new Blob([JSON.stringify(card,null,2)+'\n'],{type:'application/json'}));
             const link=document.createElement('a');
             link.href=url;
-            link.download=draft.filename.replace(/(?:\.with-pins)?\.json$/i,'')+'.with-pins.json';
+            link.download=(baseName.replace(/[<>:"/\\|?*]/g,'').trim()||'character')+'.with-pins.json';
             document.body.append(link);
             link.click();
             link.remove();
             setTimeout(()=>URL.revokeObjectURL(url),1000);
+        }
+
+        function downloadReviewedCharacter(){
+            const draft=characterImportDraft;
+            if(!draft||importReviewField('download').disabled)return;
+            const card=characterCardWithPins(draft.json,selectedCharacterPins(draft));
+            downloadCharacterCard(card,draft.filename.replace(/(?:\.with-pins)?\.json$/i,''));
             importReviewField('status').textContent='Character card with selected pins ready to save.';
         }
 
@@ -1388,24 +1534,33 @@ function scrollToBottom(force=true) {
 
         function renderThreads(){
             const list=document.getElementById('thread-list');
-            const seen=new Set(),rows=document.createDocumentFragment();
+            const groupList=document.getElementById('group-thread-list');
+            const seen=new Set(),rows=document.createDocumentFragment(),groups=document.createDocumentFragment();
             for(const story of storiesByRecency()){
                 const char=state.characters[story.charId];
-                if(!char || seen.has(char.id) || !story.history?.some(message=>message.role==='user'))continue;
-                seen.add(char.id);
-                const name=char.name||'Unnamed character';
+                if(!char)continue;
+                const cast=storyCastLabel(storyCast(story).length);
+                if(!cast&&(seen.has(char.id)||!story.history?.some(message=>message.role==='user')))continue;
+                if(!cast)seen.add(char.id);
+                const name=cast?(story.title||char.name):(char.name||'Unnamed character');
                 const row=homeMake('button','recent-character');row.type='button';
-                row.dataset.recentCharacter=char.id;
+                if(cast)row.dataset.recentGroup=story.id;
+                else row.dataset.recentCharacter=char.id;
                 row.title=story.title||name;
                 if(story.id===state.activeThreadId)row.setAttribute('aria-current','true');
-                row.append(characterImage(char,'',true),homeMake('span','',name));
+                const label=homeMake('span','recent-character-label');
+                label.append(homeMake('span','',name));
+                if(cast)label.append(homeMake('small','recent-character-cast',cast));
+                row.append(characterImage(char,'',true),label);
                 row.addEventListener('click',()=>{
                     if(generatingThread)return;
                     selectThread(story.id);
                     if(window.innerWidth<=800)setMobileView('chat');
                 });
-                rows.appendChild(row);
+                (cast?groups:rows).appendChild(row);
             }
+            document.getElementById('recent-group-chats').hidden=!groups.childNodes.length;
+            groupList.replaceChildren(groups);
             list.replaceChildren(rows);
             document.getElementById('recent-chats').hidden=!seen.size;
         }
@@ -1424,7 +1579,23 @@ function scrollToBottom(force=true) {
             if(!document.getElementById('story-history-overlay').classList.contains('hidden'))renderStoryHistory();
             return true;
         }
-        async function deleteCharacter(id) { if (!confirm("Delete this character?")) return; if (state.activeCharId === id) selectCharacter(null); delete state.characters[id]; await saveState(); renderLibrary(); renderThreads(); }
+        async function deleteCharacter(id) {
+            const character=id&&state.characters[id];
+            if(!character)return;
+            const ownsStories=state.threads.some(story=>story.charId===id);
+            const message='Delete '+(character.name||'this character')+' from the character library?';
+            if(!confirm(message+(ownsStories?' Their stories will no longer appear in the library.':'')))return;
+            if(state.editingCharId===id)closeCharModal();
+            const activeStoryRemoved=activeThread()?.charId===id;
+            delete state.characters[id];
+            if(activeStoryRemoved)state.activeThreadId=null;
+            if(state.activeCharId===id||activeStoryRemoved)selectCharacter(null);
+            if(activeStoryRemoved){displayChat();renderPinnedFactsEditor();showCharacterHome();}
+            const saved=await saveState();
+            renderLibrary();
+            renderThreads();
+            if(!saved)setStatus('Could not confirm character deletion on the server.','status-warning');
+        }
         function selectCharacter(id) { 
             state.activeCharId = id; if(!id) { document.getElementById('header-name').innerText = "Select Character"; document.getElementById('header-avatar').src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=='; } else { const char = state.characters[id]; document.getElementById('header-name').innerText = char.name; document.getElementById('header-avatar').src = char.avatar !== 'none' ? char.avatar : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=='; } 
             const portrait=document.getElementById('sidebar-character-portrait');
@@ -1438,25 +1609,28 @@ function scrollToBottom(force=true) {
             else if(activeWorkspaceTab==='expressions-panel')expressionRender();
         }
 
-        function selectThread(id,{showGreeting=false}={}) {
+        function selectThread(id,{showGreeting=false,saveActivity=true}={}) {
+            const thread=state.threads.find(t=>t.id===id);
+            if(!thread||(thread.charId&&!state.characters[thread.charId]))return;
             if(id!==state.activeThreadId)window.multiverseVoice?.stop();
             if(replyEdit&&replyEdit.thread.id!==id)closeReplyEditor();
-            state.activeThreadId = id; const thread = state.threads.find(t => t.id === id); if (!thread) return;
-            thread.lastOpenedAt=new Date().toISOString();
+            state.activeThreadId=id;
+            const alreadyFirst=storiesByRecency()[0]===thread;
+            if(!alreadyFirst)thread.lastOpenedAt=new Date().toISOString();
             closeCharacterHome(); 
             if (thread.charId) selectCharacter(thread.charId); 
             syncAuthorNotePanelFromThread(thread); syncAuthorNoteModalFromThread(thread); 
             document.getElementById('selected-story-label').textContent=thread.title||'Your story';
             document.getElementById('story-context-text').textContent=thread.title||'Your story, uninterrupted';
             renderThreads(); displayChat({openAt:showGreeting?'start':'end'}); renderLore(); renderPinnedFactsEditor();
-            return saveState();
+            if(saveActivity&&!alreadyFirst)return saveState();
         }
 
         const newStoryDialog=document.getElementById('new-story-dialog');
         document.getElementById('new-story-cancel').onclick=()=>newStoryDialog.close();
         let creatingStory=false;
-        function chooseStoryStyle(char){
-            document.getElementById('new-story-title').textContent='New story with '+char.name;
+        function chooseStoryStyle(charId,group){
+            document.getElementById('new-story-title').textContent=group?'New multi-character chat':'New solo chat with '+state.characters[charId].name;
             const styles=[{id:'',label:'Default',summary:'Straightforward replies guided by the character card.'},...Object.values(PROMPT_PRESETS)];
             const choices=styles.map(style=>{
                 const option=homeMake('label','new-story-style');
@@ -1471,28 +1645,51 @@ function scrollToBottom(force=true) {
                 return option;
             });
             document.getElementById('new-story-styles').replaceChildren(...choices);
+            const cast=document.getElementById('new-story-cast');
+            const castField=document.getElementById('new-story-cast-details');
+            const lead=document.getElementById('new-story-lead');
+            const start=newStoryDialog.querySelector('[value="start"]');
+            document.getElementById('new-story-lead-field').hidden=!group;
+            castField.hidden=!group;
+            castField.open=group;
+            start.disabled=group;
+            if(group){
+                const cards=Object.values(state.characters).sort((a,b)=>a.name.localeCompare(b.name));
+                lead.replaceChildren(...cards.map(card=>new Option(card.name,card.id)));
+                if(state.characters[charId])lead.value=charId;
+                lead.onchange=()=>{
+                    renderCastOptions(cast,lead.value);
+                    start.disabled=true;
+                };
+                cast.onchange=()=>{start.disabled=!selectedCastIds(cast)?.length;};
+                lead.onchange();
+            }else{
+                cast.replaceChildren();
+            }
             newStoryDialog.returnValue='';
             return new Promise(resolve=>{
                 newStoryDialog.addEventListener('close',()=>{
-                    const selected=newStoryDialog.querySelector('input:checked');
-                    resolve(newStoryDialog.returnValue==='start'&&selected?selected.value:null);
+                    const selected=document.querySelector('#new-story-styles input:checked');
+                    const castIds=group?selectedCastIds(cast):undefined;
+                    resolve(newStoryDialog.returnValue==='start'&&selected&&(!group||castIds?.length)?
+                        {charId:group?lead.value:charId,preset:selected.value,castIds}:null);
                 },{once:true});
                 newStoryDialog.showModal();
             });
         }
-        async function createNewThread(charId=state.activeCharId) {
+        async function createNewThread(charId=state.activeCharId,group=false) {
             if(creatingStory||generatingThread)return;
-            const char=state.characters[charId];
-            if(!char)return alert('Select a character first.');
+            if(group&&Object.keys(state.characters).length<2)return alert('Add at least two characters to create a multi-character chat.');
+            if(!group&&!state.characters[charId])return alert('Select a character first.');
             creatingStory=true;
             try{
-                const preset=await chooseStoryStyle(char);
-                if(preset!==null)await startStory(charId,preset);
+                const setup=await chooseStoryStyle(charId,group);
+                if(setup)await startStory(setup.charId,setup.preset,setup.castIds);
             }finally{
                 creatingStory=false;
             }
         }
-        async function startStory(charId,preset) {
+        async function startStory(charId,preset,castIds) {
             const original=state.characters[charId];
             if(!original)return;
             const previousThread=activeThread(),previousCharacter=state.activeCharId;
@@ -1506,6 +1703,7 @@ function scrollToBottom(force=true) {
             const number=state.threads.filter(t=>t.charId===charId).length+1;
             const newT={id:'thr_'+genId(),charId,title:`${char.name} - Story ${number}`,createdAt,history:[],authorNote:'',anFrequency:1,authorNoteEnabled:true,lorebook:{},memorySummaries:[],greetingVideo:hasGreeting};
             if(preset)newT.promptPreset=preset;
+            if(castIds?.length)newT.castIds=castIds;
             const defaultPins=storyPinnedFacts({pinnedFacts:char.defaultPinnedFacts});
             if(defaultPins.length)newT.pinnedFacts=defaultPins.join('\n');
             if(char.firstMes)newT.history.push({role:'assistant',text:char.firstMes,mid:genId()});
@@ -1544,12 +1742,23 @@ function scrollToBottom(force=true) {
             if(!char)return;
             storyQuickMenu.replaceChildren();
             const caption=document.createElement('p');caption.className='quick-caption';caption.textContent=char.name+' · Saved stories';storyQuickMenu.appendChild(caption);
-            const stories=storiesByRecency(char.id);
-            for(const thread of stories.slice(0,12)){
-                const option=storyOption(thread.title||'Untitled story',(thread.history||[]).length+' messages',()=>{selectThread(thread.id);if(window.innerWidth<=800)setMobileView('chat')},thread.id===state.activeThreadId?'active':'');
-                storyQuickMenu.appendChild(option);
+            const solo=[],groups=[];
+            for(const thread of storiesByRecency(char.id)){
+                (storyCast(thread).length>1?groups:solo).push(thread);
             }
-            storyQuickMenu.appendChild(storyOption('＋ New Story','Start fresh with this character',()=>createNewThread(),'quick-command'));
+            for(const [label,stories] of [['Solo chats',solo],['Multi-character chats',groups]]){
+                if(!stories.length)continue;
+                storyQuickMenu.append(homeMake('p','quick-caption',label));
+                for(const thread of stories.slice(0,12)){
+                    const detail=storyListDetails(thread,(thread.history||[]).length+' messages');
+                    const option=storyOption(thread.title||'Untitled story',detail,()=>{selectThread(thread.id);if(window.innerWidth<=800)setMobileView('chat')},thread.id===state.activeThreadId?'active':'');
+                    storyQuickMenu.append(option);
+                }
+            }
+            storyQuickMenu.appendChild(storyOption('＋ New solo chat','',()=>createNewThread(),'quick-command'));
+            if(Object.keys(state.characters).length>1){
+                storyQuickMenu.appendChild(storyOption('＋ New multi-character chat','',()=>createNewThread(char.id,true),'quick-command'));
+            }
             storyQuickMenu.appendChild(storyOption('▤ Chat History…','Search, rename, export or delete stories',()=>openStoryHistory(),'quick-command'));
             positionStoryQuickMenu();storyQuickMenu.classList.remove('hidden');
             document.getElementById('story-switcher-btn').setAttribute('aria-expanded','true');
@@ -1586,7 +1795,7 @@ function scrollToBottom(force=true) {
                 const row=document.createElement('article');row.className='story-history-row'+(thread.id===state.activeThreadId?' is-active':'');
                 const main=document.createElement('button');main.className='story-history-main';main.type='button';main.title='Open this story';
                 const title=document.createElement('strong');title.textContent=thread.title||'Untitled story';
-                const date=document.createElement('time');date.textContent=storyPrettyDate(thread)+' · '+(thread.history||[]).length+' messages';
+                const date=document.createElement('time');date.textContent=storyListDetails(thread,storyPrettyDate(thread)+' · '+(thread.history||[]).length+' messages');
                 const preview=document.createElement('span');preview.className='story-history-preview';preview.textContent=storyExcerpt(thread);
                 main.append(title,date,preview);main.addEventListener('click',()=>{selectThread(thread.id);closeStoryHistory();if(window.innerWidth<=800)setMobileView('chat');});
                 const actions=document.createElement('div');actions.className='story-history-row-actions';
@@ -1601,22 +1810,27 @@ function scrollToBottom(force=true) {
             }
         }
         function exportSingleStory(thread){
-            const blob=new Blob([JSON.stringify({format:'multiverse-story-v1',exportedAt:new Date().toISOString(),character:state.characters[thread.charId]?.name||'',story:thread},null,2)],{type:'application/json'});
+            const references=castStoryReferences(thread);
+            const exported={format:'multiverse-story-v1',exportedAt:new Date().toISOString(),character:state.characters[thread.charId]?.name||'',story:thread};
+            if(references.length>1)exported.cast=references;
+            const blob=new Blob([JSON.stringify(exported,null,2)],{type:'application/json'});
             const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;
             a.download=(thread.title||'story').replace(/[^a-z0-9 _-]/gi,'').slice(0,80)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2500);
         }
         async function importSingleStory(file){
             if(!file||!state.activeCharId)return;
             try{
-                const raw=await file.text();let story;
+                const raw=await file.text();let story,references;
                 if(file.name.toLowerCase().endsWith('.jsonl')){
                     const rows=raw.split(/\r?\n/).filter(x=>x.trim()).map(x=>JSON.parse(x));
                     story={title:file.name.replace(/\.jsonl$/i,''),history:rows.map(x=>({role:x.is_user===true?'user':'assistant',text:String(x.mes||x.content||x.text||'')})).filter(x=>x.text)};
                 }else{
-                    const parsed=JSON.parse(raw);story=parsed.story||parsed;
+                    const parsed=JSON.parse(raw);story=parsed.story||parsed;references=parsed.cast;
                     if(!Array.isArray(story.history)&&Array.isArray(story.messages))story={...story,history:story.messages};
                 }
                 if(!story||!Array.isArray(story.history))throw Error('This file does not contain a story history. Use a single-story export.');
+                const char=state.characters[state.activeCharId];
+                const {mapping,unmatched}=castImportMap(story,char,references);
                 const sourceToNewMessage=new Map();
                 const history=story.history.map(m=>{
                     if(m.role==='media'&&m.media?.source==='gallery'&&typeof m.media.name==='string'){
@@ -1624,13 +1838,18 @@ function scrollToBottom(force=true) {
                         return {role:'media',text:'',mid:genId(),media:{source:'gallery',storage:ref.storage==='local'?'local':'linux',charId:state.activeCharId,characterName:String(ref.characterName||''),id:String(ref.id||''),key:ref.storage==='local'?String(ref.key||''):undefined,name:String(ref.name).slice(0,250),type:String(ref.type||''),kind:ref.kind==='video'?'video':'image'}};
                     }
                     const message={role:m.role==='user'||m.is_user===true?'user':'assistant',text:String(m.text??m.content??m.mes??''),mid:genId()};
+                    const parts=message.role==='assistant'?importedCastParts(m.castParts,mapping):[];
+                    if(parts.length)message.castParts=parts;
                     if(rememberableMessage(m))sourceToNewMessage.set(m.mid,message);
                     return message;
                 }).filter(m=>m.role==='media'||m.text);
                 if(history.length>150000)throw Error('Too many messages in this file.');
-                const char=state.characters[state.activeCharId];
                 const title=String(story.title||file.name.replace(/\.jsonl?$/i,'')).slice(0,160)||char.name+' - Imported Story';
                 const imported={id:'thr_'+genId(),charId:char.id,title,createdAt:new Date().toISOString(),history,authorNote:String(story.authorNote||''),anFrequency:authorNoteFrequency(story),authorNoteEnabled:story.authorNoteEnabled!==false,lorebook:story.lorebook&&typeof story.lorebook==='object'?story.lorebook:{},memorySummaries:[]};
+                if(Array.isArray(story.castIds)){
+                    const castIds=[...new Set(story.castIds.map(id=>mapping.get(id)).filter(id=>id&&id!==char.id))];
+                    if(castIds.length)imported.castIds=castIds;
+                }
                 const language=storyReplyLanguage(story);
                 if(language)imported.replyLanguage=language;
                 if(story.narrativePacing===true)imported.narrativePacing=true;
@@ -1642,7 +1861,8 @@ function scrollToBottom(force=true) {
                 if(pins.length)imported.pinnedFacts=pins.join('\n');
                 copyImportedRememberedFacts(story,imported,sourceToNewMessage);
                 copyImportedStoryMemory(story,imported,sourceToNewMessage);
-                if(!confirm('Import '+history.length+' messages as a new story for '+char.name+'? Existing stories will not be replaced.'))return;
+                const missing=unmatched.length?'\nCast cards to import separately: '+unmatched.join(', ')+'. Their past dialogue stays in the story.':'';
+                if(!confirm('Import '+history.length+' messages as a new story for '+char.name+'? Existing stories will not be replaced.'+missing))return;
                 state.threads.push(imported);await saveState();selectThread(imported.id);closeStoryHistory();
                 if(window.innerWidth<=800)setMobileView('chat');
             }catch(e){alert('Story import failed: '+e.message);}
@@ -1850,7 +2070,7 @@ function scrollToBottom(force=true) {
                     req.onerror=()=>reject(req.error||Error('Browser gallery file could not be opened'));
                 });}finally{db.close();}
             }
-            const name=media.characterName||state.characters[media.charId]?.name;
+            const name=media.characterName||(state.characters[media.charId]&&characterMediaName(media.charId));
             if(!name||!media.id)throw Error('Gallery reference incomplete');
             const path='/api/gallery/'+encodeURIComponent(name)+'/'+encodeURIComponent(media.id);
             return await (await galleryFetch(path,{},30000)).blob();
@@ -1904,6 +2124,39 @@ function scrollToBottom(force=true) {
         // Build the DOM for ONE history entry. Used by both the full rebuild and the incremental append.
         // Action buttons carry data-action; a single delegated listener on #chat-window handles them, so no
         // per-message closures capture an array index that goes stale after a delete.
+        function createChatBubble(isUser){
+            return homeMake('div',`message-bubble p-4 rounded-2xl shadow-sm ${isUser ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-none'}`);
+        }
+        function paintChatMessageContent(host,thread,m){
+            if(m.role==='assistant'&&m.castParts?.length){
+                host.replaceChildren();
+                renderCastReply(host,m);
+                return;
+            }
+            const existing=host.querySelector('.chat-message-line:not(.cast-reply-part) > .message-bubble');
+            if(existing){
+                applyRichText(existing,m.text);
+                return;
+            }
+            const isUser=m.role==='user';
+            const line=homeMake('div','chat-message-line');
+            const wrap=homeMake('div','chat-message-avatar-wrap');
+            const img=homeMake('img','chat-message-avatar');
+            img.alt=isUser?'Your portrait':'Character portrait';
+            img.title='Enlarge portrait';
+            img.decoding='async';
+            img.dataset.action='zoom';
+            const char=state.characters[thread.charId];
+            const avatar=isUser?state.persona.avatar:char?.avatar;
+            img.src=avatar&&avatar!=='none'?safeUrl(avatar):PORTRAIT_PLACEHOLDER;
+            wrap.append(img);
+            if(!isUser)expressionApplyToImage(img,char,m);
+            const bubble=createChatBubble(isUser);
+            bubble.dataset.messageId=m.mid||'';
+            applyRichText(bubble,m.text);
+            line.append(wrap,bubble);
+            host.replaceChildren(line);
+        }
         function renderChatMessage(win, thread, m, index) {
             if(m.role==='media' && m.media?.source==='gallery'){
                 storyMediaRender(win,thread,m,index);
@@ -1911,25 +2164,10 @@ function scrollToBottom(force=true) {
             }
             const isUser = m.role === 'user';
             const group = document.createElement('div'); group.className = `msg-group flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'}`;
+            group.dataset.messageId=m.mid||'';
             const bubbleContainer = document.createElement('div'); bubbleContainer.className = `flex flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`;
-
-            const avatarWrap = document.createElement('div'); avatarWrap.className = 'chat-message-avatar-wrap';
-            const img = document.createElement('img');
-            img.className = "chat-message-avatar"; img.alt = isUser ? "Your portrait" : "Character portrait"; img.title = "Enlarge portrait";
-            img.decoding = 'async';
-            if(!isUser) {
-                const char = state.characters[state.activeCharId];
-                img.src = char?.avatar !== 'none' ? char?.avatar : PORTRAIT_PLACEHOLDER;
-                avatarWrap.appendChild(img); expressionApplyToImage(img, char, m);
-            } else {
-                img.src = state.persona.avatar && state.persona.avatar!=='none' ? safeUrl(state.persona.avatar) : PORTRAIT_PLACEHOLDER;
-                avatarWrap.appendChild(img);
-            }
-            img.dataset.action = 'zoom';
-
-            const bubble = document.createElement('div'); bubble.className = `message-bubble p-4 rounded-2xl shadow-sm ${isUser ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-none'}`;
-            bubble.dataset.messageId=m.mid||'';
-            applyRichText(bubble, m.text);
+            const content=homeMake('div','chat-message-content');
+            paintChatMessageContent(content,thread,m);
 
             const actions = document.createElement('div'); actions.className = 'msg-actions flex flex-wrap items-center gap-3 mt-1';
             const copyBtn = homeMake('button', 'text-[10px] text-slate-500 hover:text-blue-400 transition');
@@ -1969,9 +2207,8 @@ function scrollToBottom(force=true) {
                 actions.append(remember,feedback);
             }
 
-            const messageLine = document.createElement('div'); messageLine.className = 'chat-message-line';
-            messageLine.appendChild(avatarWrap); messageLine.appendChild(bubble);
-            bubbleContainer.appendChild(messageLine); bubbleContainer.appendChild(actions); group.appendChild(bubbleContainer);
+            bubbleContainer.append(content,actions);
+            group.append(bubbleContainer);
             win.appendChild(group);
             return group;
         }
@@ -2008,7 +2245,11 @@ function scrollToBottom(force=true) {
             const message=thread?.history.find(item=>item.mid===button.dataset.messageId&&item.role==='assistant');
             if(!message)return;
 
-            replyEditText.value=message.text;
+            if(message.castParts?.length){
+                const {body}=takeSceneHeader(message.text);
+                const opening=message.text.slice(0,message.text.length-body.length);
+                replyEditText.value=opening+castPartsText(message.castParts,true);
+            }else replyEditText.value=message.text;
             replyEdit={thread,message,button,originalText:message.text,initialValue:replyEditText.value};
             replyEditStatus.textContent='';
             replyEditModal.classList.remove('hidden');
@@ -2034,19 +2275,31 @@ function scrollToBottom(force=true) {
             closeReplyEditor();
             if(text===initialValue)return;
 
+            const wasCast=Array.isArray(message.castParts)&&message.castParts.length;
             message.text=text;
+            if(wasCast){
+                const {body}=takeSceneHeader(text);
+                const cards=storyCast(thread);
+                for(const part of message.castParts){
+                    if(part.name&&!cards.some(card=>card.name===part.name))cards.push({id:part.charId,name:part.name});
+                }
+                const parts=readCastParts(body,cards);
+                message.castParts=parts.length?parts:[{text:body}];
+                if(parts.length)message.text=text.slice(0,text.length-body.length)+castPartsText(parts);
+            }
             flagRememberedFacts(thread,[message]);
             invalidateRollingMemory(thread,message.mid);
             const bubble=document.querySelector(`#chat-window .message-bubble[data-message-id="${CSS.escape(message.mid)}"]`);
-            if(bubble){
+            if(bubble&&!wasCast){
                 applyRichText(bubble,text);
                 refreshRememberButton(thread,message.mid);
             }else{
                 displayChat({preserveScroll:true});
             }
             renderMemoryPanel();
+            const savedText=message.text;
             const saved=await saveState();
-            if(activeThread()===thread&&message.text===text){
+            if(activeThread()===thread&&message.text===savedText){
                 setStatus(saved?'Reply edit saved.':'Reply edited. Server save could not be confirmed.',saved?'status-good':'status-warning');
             }
         }
@@ -3447,7 +3700,7 @@ function scrollToBottom(force=true) {
                 summarySourceSpans(summary).filter(span=>!span.exchange).map(span=>summary.text.slice(span.start,span.end)));
             return memory.join('\n').slice(-24000);
         }
-        function activatedCharacterLore(char,thread,lastText,maxBudget,cacheFriendly=false){
+        function activatedCharacterLore(char,thread,lastText,maxBudget,cacheFriendly=false,castName=''){
             const book=getCharBook(char);
             const diag={total:book.entries.length,eligible:0,triggered:[],included:[],skipped:[],recursivelyTriggered:[],tokens:0,budget:maxBudget,scanMessages:0,usedMemory:false};
             if(!book.entries.length||maxBudget<=0)return {prefix:null,tail:null,diag};
@@ -3490,12 +3743,13 @@ function scrollToBottom(force=true) {
             }
             const matches=[...candidates.values()].sort((a,b)=>a.tier-b.tier||b.order-a.order||a.i-b.i);
             // Select complete entries and budget both headers when the lore is split.
-            const prefix={heading:'[CHARACTER WORLD LOREBOOK — activated entries]:',text:'',tokens:0};
-            const tail={heading:'[CHARACTER WORLD LOREBOOK — triggered entries]:',text:'',tokens:0};
+            const heading=castName?'[CHARACTER WORLD LOREBOOK FOR '+castName:'[CHARACTER WORLD LOREBOOK';
+            const prefix={heading:heading+' — activated entries]:',text:'',tokens:0};
+            const tail={heading:heading+' — triggered entries]:',text:'',tokens:0};
             const loreMessage=(block,text=block.text)=>({role:'system',content:block.heading+'\n'+text});
             let used=0;
             for(const item of matches){
-                const e=item.e,name=String(e.comment||e.name||'Entry '+(item.i+1));
+                const e=item.e,name=(castName?castName+' · ':'')+String(e.comment||e.name||'Entry '+(item.i+1));
                 const line='['+name+'] '+String(e.content);
                 const block=cacheFriendly&&item.tier>0?tail:prefix;
                 const text=block.text?block.text+'\n\n'+line:line;
@@ -3579,15 +3833,20 @@ function scrollToBottom(force=true) {
             if(maxInput<1000)throw Error('Context too small. Increase maximum context.');
             const preset=playerDraft?null:presetById(thread);
             const narrativePacing=!playerDraft&&thread.narrativePacing===true;
+            const cast=storyCast(thread);
+            const group=cast.length>1;
             let systemPrompt;
             if(playerDraft){
-                systemPrompt=`[PLAYER REPLY DRAFT]\nWrite one possible next message as ${state.persona.name||"the player"}. Match their recent messages and persona. Write only their own dialogue or actions in their usual format. Leave all NPC dialogue and reactions for the next story reply. Keep established relationships, timeline and facts. Respond to the current scene without a scene header or commentary.\nPersona: ${state.persona.desc||""}\nScene partner for reference: ${char.name}. ${char.description||""}`;
+                systemPrompt=`[PLAYER REPLY DRAFT]\nWrite one possible next message as ${state.persona.name||"the player"}. Match their recent messages and persona. Write only their own dialogue or actions in their usual format. Leave all NPC dialogue and reactions for the next story reply. Keep established relationships, timeline and facts. Respond to the current scene without a scene header or commentary.\nPersona: ${state.persona.desc||""}\nScene cast for reference: ${group?cast.map(card=>card.name).join(', '):char.name+'. '+(char.description||"")}`;
             }else{
-                systemPrompt=`${char.mainPrompt||''}\n\nYou are ${char.name}.\nPersonality: ${char.personality||''}\nDescription: ${char.description||''}\nScenario: ${char.scenario||''}\nExamples: ${char.examples||''}\nUser is ${state.persona.name}: ${state.persona.desc}`;
+                systemPrompt=group?storyCastPrompt(cast,char,state.persona.name||'the player'):
+                    `${char.mainPrompt||''}\n\nYou are ${char.name}.\nPersonality: ${char.personality||''}\nDescription: ${char.description||''}\nScenario: ${char.scenario||''}\nExamples: ${char.examples||''}`;
+                systemPrompt+=`\nUser is ${state.persona.name}: ${state.persona.desc}`;
+                systemPrompt+='\nFor clothing and removable accessories, follow the latest established state in the current scene. Treat outfits in profiles, backstory, summaries, and earlier scenes as habitual or historical. After a time skip or a scene change, carry an outfit forward only when continuity establishes it is still worn. Otherwise leave it unspecified.';
                 if(preset)systemPrompt+=`\n\n[PROMPT PRESET \u2014 ${preset.label}]\n${preset.text}`;
                 if(preset?.openPacing&&!narrativePacing)systemPrompt+='\n'+preset.openPacing;
             }
-            let postHistory=!playerDraft&&char.postHistory?'[POST-HISTORY INSTRUCTION]: '+char.postHistory:'';
+            let postHistory=!playerDraft&&char.postHistory&&!group?'[POST-HISTORY INSTRUCTION]: '+char.postHistory:'';
             const replyLanguage=STORY_REPLY_LANGUAGES.get(storyReplyLanguage(thread));
             if(replyLanguage){
                 const languageInstruction=`\n\n[REPLY LANGUAGE] Write in ${replyLanguage}. Keep the character’s dialect, expressions, and intentional language switches.`;
@@ -3600,7 +3859,7 @@ function scrollToBottom(force=true) {
             const lore=thread.lorebook||{};
             const relevantLore=Object.entries(lore).filter(([k])=>String(lastText||'').toLowerCase().includes(k.toLowerCase())).map(([k,v])=>`${k}: ${v}`);
             if(relevantLore.length)(cacheFriendly?lateLore:messages).push({role:'system',content:'[STORY MEMORIES]:\n'+relevantLore.join('\n')});
-            const characterNote=!playerDraft&&char.charNote?{role:char.noteRole||'system',content:'[CHARACTER NOTE]: '+char.charNote}:null;
+            const characterNote=!playerDraft&&!group&&char.charNote?{role:char.noteRole||'system',content:'[CHARACTER NOTE]: '+char.charNote}:null;
             const notes=[];
             if(postHistory)notes.push({role:'system',content:postHistory});
             if(!playerDraft&&authorNoteActive(thread)&&thread.authorNote){
@@ -3650,7 +3909,8 @@ function scrollToBottom(force=true) {
             if(pins){messages.splice(1,0,pins.message);available-=pins.tokens;}
             // Lore may use up to 35% of context, but never at the cost of reserved chat/memory.
             const loreRoom=Math.max(0,Math.min(Math.floor(maxInput*0.35),24000,available-chatReserve-memoryReserve));
-            const worldLore=activatedCharacterLore(char,thread,lastText,loreRoom,cacheFriendly);
+            const worldLore=group?activatedCastLore(cast,thread,lastText,loreRoom,cacheFriendly):
+                activatedCharacterLore(char,thread,lastText,loreRoom,cacheFriendly);
             if(worldLore.prefix)messages.push(worldLore.prefix);
             if(worldLore.tail)lateLore.push(worldLore.tail);
             worldLore.diag.totalPromptBudget=maxInput;
@@ -3811,6 +4071,13 @@ function scrollToBottom(force=true) {
             if(!value||!/\b\d{4}\b/.test(value)||!/\b\d{1,2}\b/.test(value))return NaN;
             return Date.parse(value+' UTC');
         }
+        function statedSceneDate(text){
+            const narration=sceneNarration(text);
+            const labelled=narration.match(/^\s*\*{0,3}(?:(?:scene date|release date|date)\s*:\s*|today is\s+)([^\n*|.!?]{1,90})/im);
+            const leading=narration.match(/^\s*\*{0,3}((?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2})(?=[\s,.!?:*—–-]|$)/i);
+            const date=sceneDateStamp(labelled?.[1].trim()||leading?.[1]);
+            return Number.isFinite(date)?SCENE_DATE_FORMAT.format(date):undefined;
+        }
         function sceneClockWindow(time){
             const minutes=sceneClockMinutes(time);
             if(Number.isFinite(minutes))return [minutes,minutes];
@@ -3821,14 +4088,15 @@ function scrollToBottom(force=true) {
         function playerSceneTime(text,scene){
             const explicitHeader=takeSceneHeader(text).fields;
             if(Object.keys(explicitHeader).length)return explicitHeader;
+            const statedDate=statedSceneDate(text);
             const narrative=sceneNarration(text);
             const nextDay=narrative.match(/(?:^|[\n.!?*]\s*)(?:the )?(?:next|following) (morning|afternoon|evening|day)\b/i);
-            const date=sceneDateStamp(scene.date);
+            const date=sceneDateStamp(statedDate||scene.date);
             if(nextDay){
                 const daypart=nextDay[1].toLowerCase();
                 return {
                     time:daypart==='day'?null:daypart[0].toUpperCase()+daypart.slice(1),
-                    date:Number.isFinite(date)?SCENE_DATE_FORMAT.format(date+86400000):undefined
+                    date:statedDate||(Number.isFinite(date)?SCENE_DATE_FORMAT.format(date+86400000):undefined)
                 };
             }
             const elapsed=narrative.match(/(?:^|[\n.!?*]\s*)(\d{1,3})\s*(minutes?|hours?)\s+(?:later|pass(?:es|ed)?)\b/i);
@@ -3839,39 +4107,39 @@ function scrollToBottom(force=true) {
                 return {time:SCENE_TIME_FORMAT.format(stamp),date:Number.isFinite(date)?SCENE_DATE_FORMAT.format(stamp):undefined};
             }
             const stated=narrative.match(/(?:^|[\n.!?*]\s*)(?:it(?:’s|'s| is)(?: now)?|the time is)\s+(\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?)(?=\s|$|[,.!?*])/i);
-            if(stated&&Number.isFinite(sceneClockMinutes(stated[1])))return {time:SCENE_TIME_FORMAT.format(sceneClockMinutes(stated[1])*60000)};
+            if(stated&&Number.isFinite(sceneClockMinutes(stated[1])))return {time:SCENE_TIME_FORMAT.format(sceneClockMinutes(stated[1])*60000),date:statedDate};
             if(/\b(?:disappear(?:s|ed)?|vanish(?:es|ed)?|head(?:s|ed)?|drive(?:s|n)?|drove|walk(?:s|ed)?|step(?:s|ped)?)\s+into the night\b|(?:^|[\n.!?*]\s*)night (?:falls|has fallen)\b/i.test(narrative)){
-                return {time:'Night',date:scene.date};
+                return {time:'Night',date:statedDate||scene.date};
             }
-            return {};
+            return statedDate?{date:statedDate}:{};
         }
         function sceneHeaderReminder(previous,cue){
             const current=Object.fromEntries(Object.entries({...previous,...cue}).filter(([,value])=>value));
             const cueText=Object.values(cue).filter(Boolean).join(' | ');
-            const establishClock=(!current.time||!current.date)
-                ?' Fill missing clock fields from the opening or recent narration. If unspecified, establish a plausible in-world time and full calendar date (weekday, month, day and year).'
-                :'';
+            const establishClock=current.time?'':' Use a time of day that fits the opening.';
             return {
                 role:'system',
-                content:'[SCENE HEADER] Start with scene values in this format, then write the reply on a new line. Carry established details forward unless the scene changes. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. If weather is unspecified, choose plausible in-world conditions for the place and season. Keep plans and memories separate from the current scene.'+establishClock+'\n'+formatSceneHeader(current)+
+                content:'[SCENE HEADER] Start with scene values in this format, then write the reply on a new line. Keep the supplied date. When a scene naturally crosses midnight, advance by one calendar day. Carry time, place and weather forward as the scene progresses. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. If weather is unspecified, choose plausible in-world conditions for the place and season. Keep plans and memories separate from the current scene.'+establishClock+'\n'+formatSceneHeader(current)+
                     (cueText?'\nUse these details from the latest player turn: '+cueText:'')
             };
         }
-        function sceneReplyText(text,previous,cue,openingDate){
+        function sceneReplyText(text,previous,cue){
             const {fields,body}=takeSceneHeader(text);
-            const scene={...previous,...fields};
+            const scene={...previous,...fields,date:cue.date||previous.date};
             scene.location=fields.location||narratedSceneLocation(body)||previous.location;
             scene.weather=fields.weather||previous.weather||narratedSceneWeather(body)||'Clear';
-            const oldDate=sceneDateStamp(previous.date), newDate=sceneDateStamp(scene.date);
-            const sameDate=scene.date===previous.date||newDate===oldDate;
-            if(newDate<oldDate||(sameDate&&sceneClockWindow(scene.time)[1]<sceneClockWindow(previous.time)[0])){
+            const oldDate=sceneDateStamp(previous.date);
+            const before=sceneClockMinutes(previous.time), after=sceneClockMinutes(fields.time);
+            const nextDate=oldDate+86400000;
+            if(!cue.date&&!cue.time&&sceneDateStamp(fields.date)===nextDate&&before>=22*60&&after<2*60&&after+1440-before<=120){
+                scene.date=SCENE_DATE_FORMAT.format(nextDate);
+            }
+            if(scene.date===previous.date&&sceneClockWindow(scene.time)[1]<sceneClockWindow(previous.time)[0]){
                 scene.time=previous.time;
-                scene.date=previous.date;
             }
             for(const field of SCENE_FIELDS)if(cue[field])scene[field]=cue[field];
             if(cue.time===null&&!fields.time)delete scene.time;
             scene.time||='12:00 PM';
-            scene.date||=openingDate;
             const storyText=stripSceneHeaders(body);
             return {text:formatSceneHeader(scene)+(storyText.trim()?'\n\n'+storyText:''),body:storyText};
         }
@@ -3896,31 +4164,43 @@ function scrollToBottom(force=true) {
             // are committed only after the model produces a replacement or continuation.
             const pendingSave=reply?null:saveState();
             const originalText=reply?.text||'';
+            const cast=storyCast(thread);
             const pendingUser=reply?null:thread.history.at(-1);
-            let bubble,group;
+            let content,group;
             let completed=false;
             let streamPainting=true; // set false on finish/error so a queued animation frame can't repaint over the final state
             try{
                 const promptThread=regenerate?{...thread,history:thread.history.slice(0,-1)}:thread;
                 if(regenerate)invalidateRollingMemory(promptThread,reply.mid);
                 const previousScene=continuation?null:sceneFromHistory(promptThread.history,char?.scenario||'');
+                if(previousScene&&!previousScene.date){
+                    const createdAt=Date.parse(thread.createdAt);
+                    previousScene.date=statedSceneDate(promptThread.history[0]?.text||'')||
+                        statedSceneDate(char?.scenario||'')||SCENE_DATE_FORMAT.format(Number.isFinite(createdAt)?createdAt:Date.now());
+                }
                 const timeCue=previousScene?playerSceneTime(text,previousScene):null;
-                const createdAt=Date.parse(thread.createdAt);
-                const openingDate=SCENE_DATE_FORMAT.format(Number.isFinite(createdAt)?createdAt:Date.now());
                 // A regenerated reply starts from the scene before the original answer.
                 const transient=continuation?{role:'user',content:'Continue the immediately preceding assistant response exactly where it stopped. Do not repeat existing text, add a scene header, reset the scene, recap, or speak for the user. Output only the continuation.'}:
                     sceneHeaderReminder(previousScene,timeCue);
+                if(!continuation&&cast.length>1)transient.content+='\n\n'+castTurnReminder(cast);
                 const reservedTokens=msgTokens(transient);
                 const request=buildMessages(promptThread,char,text,reservedTokens);
                 if(activeThread()===thread){
                     if(reply){
-                        bubble=Array.from(win.querySelectorAll('.message-bubble[data-message-id]')).find(e=>e.dataset.messageId===reply.mid);
-                        if(bubble)applyRichText(bubble,continuation?originalText+' …':'…');
+                        group=win.querySelector(`.msg-group[data-message-id="${CSS.escape(reply.mid)}"]`);
+                        content=group?.querySelector('.chat-message-content');
                     }else{
-                        bubble=document.createElement('div');bubble.className='message-bubble p-4 rounded-2xl bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-none shadow-sm';bubble.textContent='…';
-                        group=document.createElement('div');group.className='msg-group flex flex-col gap-2 items-start';group.appendChild(bubble);win.appendChild(group);
+                        content=homeMake('div','chat-message-content');
+                        group=homeMake('div','msg-group flex flex-col gap-2 items-start');
+                        group.append(content);
+                        win.append(group);
                     }
-                    if(bubble)scrollToBottom();
+                    if(content){
+                        const pending=continuation?{...reply,text:originalText+' …'}:
+                            {role:'assistant',text:'…',castParts:cast.length>1?[{text:'…'}]:undefined};
+                        paintChatMessageContent(content,thread,pending);
+                        scrollToBottom();
+                    }
                 }
                 await Promise.all([pendingSave,addSemanticRecall(request,promptThread,text,reply?.mid,Boolean(continuation))]);
                 request.messages.push(transient);
@@ -3937,8 +4217,23 @@ function scrollToBottom(force=true) {
                 // accumulate immediately and flushStreamRender() paints the latest text.
                 let renderQueued=false;
                 function replyContent(){
-                    if(!continuation)return sceneReplyText(accumulated,previousScene,timeCue,openingDate);
+                    if(!continuation){
+                        const result=sceneReplyText(accumulated,previousScene,timeCue);
+                        if(cast.length<2||!result.body.trim())return result;
+                        const parts=readCastParts(result.body,cast);
+                        if(!parts.length)return {...result,parts:[{text:result.body}]};
+                        const body=castPartsText(parts);
+                        return {text:result.text.slice(0,-result.body.length)+body,body,parts};
+                    }
                     const body=stripSceneHeaders(accumulated);
+                    const parts=cast.length>1?readCastParts(body,cast):[];
+                    const joined=castContinuation(parts,body,reply.castParts);
+                    if(joined.length){
+                        const originalBody=takeSceneHeader(originalText).body;
+                        const opening=originalText.slice(0,originalText.length-originalBody.length);
+                        const combined=reply.castParts?.length?joined:[{text:originalBody},...joined];
+                        return {text:opening+castPartsText(combined),body,parts:combined};
+                    }
                     return {text:originalText+continuationJoin(originalText,body)+body,body};
                 }
                 function flushStreamRender(force){
@@ -3946,11 +4241,12 @@ function scrollToBottom(force=true) {
                     // (The end-of-stream call passes force=true to paint the final text unconditionally.)
                     if(!renderQueued&&force!==true)return;
                     renderQueued=false;
-                    if(!streamPainting||!bubble?.isConnected||activeThread()!==thread)return;
+                    if(!streamPainting||!content?.isConnected||activeThread()!==thread)return;
                     const follow=chatNearBottom(win);
                     const partialHeader=/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)?[^\]\r\n]*$/u;
                     if(force!==true&&(partialHeader.test(accumulated)||/^\s*\*{0,3}$/.test(accumulated)))return;
-                    applyRichText(bubble,replyContent().text);
+                    const result=replyContent();
+                    paintChatMessageContent(content,thread,{role:'assistant',text:result.text,castParts:result.parts});
                     if(follow)scrollToBottom();
                 }
                 function scheduleStreamRender(){
@@ -4014,11 +4310,17 @@ function scrollToBottom(force=true) {
                 if(!state.threads.includes(thread))return;
                 if(reply){
                     reply.text=result.text;
+                    if(result.parts?.length)reply.castParts=result.parts;
+                    else delete reply.castParts;
                     if(!continuation)delete reply.simState;
                     thread.updatedAt=replyActivityAt;
                     if(reply.text!==originalText)flagRememberedFacts(thread,[reply]);
                     invalidateRollingMemory(thread,reply.mid);
-                }else thread.history.push({role:'assistant',text:result.text,mid:genId()});
+                }else{
+                    const message={role:'assistant',text:result.text,mid:genId()};
+                    if(result.parts?.length)message.castParts=result.parts;
+                    thread.history.push(message);
+                }
                 streamPainting=false;
                 await saveState();completed=!streamWarning;
                 // Swap in the finished message without rebuilding the whole conversation.
@@ -4026,8 +4328,7 @@ function scrollToBottom(force=true) {
                 if(activeThread()===thread){
                     if(replyNotice){
                         const message=reply||thread.history.at(-1);
-                        const finished=Array.from(win.querySelectorAll('.message-bubble[data-message-id]'))
-                            .find(element=>element.dataset.messageId===message.mid);
+                        const finished=win.querySelector(`.msg-group[data-message-id="${CSS.escape(message.mid)}"] .chat-message-content`);
                         if(finished){
                             const follow=chatNearBottom(win);
                             const notice=document.createElement('p');
@@ -4046,10 +4347,11 @@ function scrollToBottom(force=true) {
                 streamPainting=false;
                 if(activeThread()===thread){
                     if(reply){
-                        if(bubble?.isConnected)applyRichText(bubble,originalText);
+                        if(content?.isConnected)paintChatMessageContent(content,thread,reply);
                         alert((regenerate?'Regeneration':'Continue')+' failed: '+e.message+'. The original reply was kept.');
                     }else if(group?.parentElement===win){
-                        bubble.textContent='Request failed: '+e.message+' (your message is in this story).';
+                        const failure='Request failed: '+e.message+' (your message is in this story).';
+                        paintChatMessageContent(content,thread,{role:'assistant',text:failure,castParts:cast.length>1?[{text:failure}]:undefined});
                         if(pendingUser?.role==='user'){
                             const retry=document.createElement('button');
                             retry.type='button';retry.className='setting-btn secondary';retry.textContent='Retry reply';
@@ -4114,7 +4416,8 @@ function scrollToBottom(force=true) {
                 if(!await verifyPortableStore())throw Error('The portable story store is unavailable or changed. Reload the page.');
                 storyWritesReady=true;recoveryNeedsConfirmation=false;
                 applySnapshot(candidate);const saved=await saveState();loadPersonaUI();renderLibrary();renderThreads();
-                state.activeThreadId=state.threads[0]?.id||null;state.activeCharId=state.threads[0]?.charId||null;
+                const firstStory=state.threads.find(thread=>!thread.charId||state.characters[thread.charId]);
+                state.activeThreadId=firstStory?.id||null;state.activeCharId=firstStory?.charId||null;
                 if(state.activeThreadId)selectThread(state.activeThreadId);else{displayChat();renderPinnedFactsEditor();}
                 alert(saved?'Backup saved to this portable installation.':'Backup loaded. See the storage status before closing this page.');
             }catch(e){alert('Import failed: '+e.message);}
@@ -4124,7 +4427,32 @@ function scrollToBottom(force=true) {
         document.getElementById('avatar-import').onchange=handleAvatarImport;
         document.getElementById('edit-avatar-change-btn').onclick=()=>document.getElementById('edit-avatar-input').click();
         document.getElementById('edit-avatar-recrop-btn').onclick=async ()=>{ if(!editCharAvatar||editCharAvatar==='none')return alert('This character does not have a portrait yet. Choose a portrait first.'); await openAvatarCropper(editCharAvatar,(cropped)=>{ editCharAvatar=cropped; document.getElementById('edit-avatar-preview').src=safeUrl(cropped); },{title:'Re-crop character portrait',mode:'portrait45'}); };
-        document.getElementById('edit-avatar-input').onchange=(e)=>{ const file=e.target.files?.[0]; if(!file)return; const reader=new FileReader(); reader.onload=async (ev)=>{ await openAvatarCropper(ev.target.result,(cropped)=>{ editCharAvatar=cropped; document.getElementById('edit-avatar-preview').src=safeUrl(cropped); },{title:'Crop character portrait',mode:'portrait45'}); }; reader.readAsDataURL(file); e.target.value=''; };
+        document.getElementById('edit-avatar-input').onchange=(e)=>{ const file=e.target.files?.[0]; if(!file)return; const reader=new FileReader(); reader.onload=async (ev)=>{ await openAvatarCropper(ev.target.result,(cropped)=>{ editCharAvatar=cropped; document.getElementById('edit-avatar-preview').src=safeUrl(cropped); renderSceneReferenceEditor(); },{title:'Crop character portrait',mode:'portrait45'}); }; reader.readAsDataURL(file); e.target.value=''; };
+        document.getElementById('edit-scene-reference-crop').onclick=async event=>{
+            const id=state.editingCharId;
+            if(!state.characters[id]||!editCharAvatar||editCharAvatar==='none')return;
+            const button=event.currentTarget, status=document.getElementById('edit-scene-reference-status');
+            button.disabled=true;
+            try{
+                const avatar=await comfyAvatarBase64({avatar:editCharAvatar});
+                if(state.editingCharId!==id)return;
+                await openAvatarCropper(avatar,crop=>{
+                    if(state.editingCharId!==id)return;
+                    editSceneReference=crop;
+                    renderSceneReferenceEditor();
+                    status.textContent='Face crop ready. Select Save Changes.';
+                },{title:'Crop scene face reference',mode:'square',maxZoom:500,zoom:2,panY:0.6});
+            }catch(error){
+                if(state.editingCharId===id)status.textContent='Could not open crop: '+error.message;
+            }finally{
+                if(state.editingCharId===id)renderSceneReferenceEditor();
+            }
+        };
+        document.getElementById('edit-scene-reference-remove').onclick=()=>{
+            editSceneReference='';
+            renderSceneReferenceEditor();
+            document.getElementById('edit-scene-reference-status').textContent='Profile picture selected for scene images. Select Save Changes.';
+        };
         document.getElementById('avatar-crop-mode').addEventListener('change',e=>{ avatarCropState.mode=e.target.value; renderAvatarCropPreview(); });
         document.getElementById('avatar-crop-zoom').addEventListener('input',e=>{ avatarCropState.zoom=Math.max(1,Number(e.target.value)/100); renderAvatarCropPreview(); });
         document.getElementById('avatar-crop-panx').addEventListener('input',e=>{ avatarCropState.panX=Number(e.target.value)/100; renderAvatarCropPreview(); });
@@ -4362,9 +4690,18 @@ function scrollToBottom(force=true) {
             const language=document.getElementById('story-reply-language');
             const pacing=document.getElementById('story-narrative-pacing');
             const detail=document.getElementById('story-intimate-scene-detail');
+            const cast=document.getElementById('story-cast');
+            const branchNote=document.getElementById('story-cast-branch-note');
             const status=document.getElementById('story-settings-status');
             const save=form.querySelector('[type="submit"]');
             let storyId;
+            function updateCastSave(){
+                const thread=activeThread();
+                const solo=thread?.id===storyId&&storyCast(thread).length<=1;
+                branchNote.hidden=!solo;
+                save.textContent=solo&&selectedCastIds(cast)?.length?'Create group branch':'Save';
+            }
+            cast.addEventListener('change',updateCastSave);
             for(const option of Object.values(PROMPT_PRESETS))preset.add(new Option(option.label,option.id));
             function close(){
                 modal.classList.add('hidden');
@@ -4379,6 +4716,9 @@ function scrollToBottom(force=true) {
                 language.value=storyReplyLanguage(thread);
                 pacing.checked=thread.narrativePacing===true;
                 detail.checked=thread.intimateSceneDetail===true;
+                renderCastOptions(cast,thread.charId,thread.castIds);
+                document.getElementById('story-cast-details').open=Boolean(thread.castIds?.length);
+                updateCastSave();
                 status.textContent='';
                 modal.classList.remove('hidden');
                 preset.focus();
@@ -4392,6 +4732,10 @@ function scrollToBottom(force=true) {
                 if(save.disabled)return;
                 const thread=activeThread();
                 if(thread?.id!==storyId){status.textContent='The active story changed. Reopen story settings.';return;}
+                const castIds=selectedCastIds(cast);
+                const branching=storyCast(thread).length<=1&&Boolean(castIds?.length);
+                if(branching&&generatingThread===thread){status.textContent='Wait for the current reply to finish before branching.';return;}
+                const branch=branching?makeCastBranch(thread):null;
                 status.textContent='Saving…';
                 save.disabled=true;
                 try{
@@ -4399,9 +4743,17 @@ function scrollToBottom(force=true) {
                         promptPreset:preset.value||undefined,
                         replyLanguage:language.value||undefined,
                         narrativePacing:pacing.checked||undefined,
-                        intimateSceneDetail:detail.checked||undefined
-                    });
-                    if(saved){setStatus('Story settings saved.','status-good');close();}
+                        intimateSceneDetail:detail.checked||undefined,
+                        castIds
+                    },branch);
+                    if(branch){
+                        if(activeThread()?.id===storyId&&!modal.classList.contains('hidden')){
+                            close();
+                            selectThread(branch.id,{saveActivity:false});
+                        }else renderThreads();
+                        setStatus(saved?'Created a multi-character branch.':'Multi-character branch is on this device. '+document.getElementById('storage-status').textContent,
+                            saved?'status-good':'status-warning');
+                    }else if(saved){renderThreads();setStatus('Story settings saved.','status-good');close();}
                     else status.textContent=document.getElementById('storage-status').textContent||'Could not confirm the save.';
                 }finally{
                     save.disabled=false;
@@ -5010,8 +5362,24 @@ const galleryRailHost=document.getElementById('gallery-rail-grid');
 const galleryNotice=(text)=>{document.getElementById('gallery-status').textContent=text;document.getElementById('gallery-rail-status').textContent=text};
 const galleryIsVideo=(item)=>item.type==='video/mp4'||/\.mp4$/i.test(item.name||'');
 function galleryUrl(path){return galleryCfg.url.replace(/\/+$/,'')+path;}
-function galleryCharacterPath(charId){const name=state.characters[charId]?.name?.trim();if(!name)throw Error('Select a named character first');return '/api/gallery/'+encodeURIComponent(name);}
 function galleryHeaders(extra={}){return {'X-Gallery-Token':galleryCfg.token,...extra};}
+function characterMediaName(charId){
+    const name=state.characters[charId]?.name?.normalize('NFC').trim();
+    if(!name)throw Error('Select a named character first');
+    const stem=name.replace(/[\x00-\x1f/\\<>:"|?*]/g,'').trim().replace(/[ .]+$/,'');
+    if(stem&&name.replace(/[ .]+$/,'')===stem&&[...name].length<=100&&new TextEncoder().encode(stem).length<=255)return stem;
+    const id=encodeURIComponent(charId).slice(0,64);
+    const limit=Math.min(97-id.length,Math.floor((252-id.length)/4));
+    const prefix=[...(stem||'Character')].slice(0,limit).join('').trim();
+    return prefix+' ['+id+']';
+}
+function galleryCharacterPath(charId){return '/api/gallery/'+encodeURIComponent(characterMediaName(charId));}
+async function ensureCharacterMediaFolder(charId){
+    const character=characterMediaName(charId);
+    return (await galleryFetch('/api/imagegen/character-folder',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({character})
+    })).json();
+}
 async function galleryFetch(path,{readJSON=false,...options}={},timeoutMs=15000){
     const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),timeoutMs);
     try{
@@ -5168,17 +5536,20 @@ function vectorUISetup(){
 const greetingInfoCache = new Map();
 const greetingUrlCache = new Map();
 const greetingUrlPending = new Map();
-function greetingPath(charId){
-    const char=state.characters[charId];
-    if(!char?.name?.trim())throw Error('Select a named character first');
-    return '/api/greeting/'+encodeURIComponent(char.name.trim());
+let greetingEditorLoad=0;
+async function loadGreetingInfo(charId){
+    const path='/api/greeting/'+encodeURIComponent(characterMediaName(charId));
+    return {...await (await galleryFetch(path,{},4500)).json(),path};
 }
 async function greetingInfo(charId,force=false){
-    if(force)greetingInfoCache.delete(charId);
-    if(greetingInfoCache.has(charId))return greetingInfoCache.get(charId);
-    const result=await (await galleryFetch(greetingPath(charId),{},4500)).json();
-    greetingInfoCache.set(charId,result);
-    return result;
+    if(!force&&greetingInfoCache.has(charId))return greetingInfoCache.get(charId);
+    const pending=loadGreetingInfo(charId);
+    greetingInfoCache.set(charId,pending);
+    try{return await pending}
+    catch(error){
+        if(greetingInfoCache.get(charId)===pending)greetingInfoCache.delete(charId);
+        throw error;
+    }
 }
 function greetingClearCache(charId){
     greetingInfoCache.delete(charId);
@@ -5191,15 +5562,24 @@ async function greetingVideoURL(charId){
     if(greetingUrlCache.has(charId))return greetingUrlCache.get(charId);
     if(greetingUrlPending.has(charId))return greetingUrlPending.get(charId);
     const pending=(async()=>{
-        const result=await galleryFetch(greetingPath(charId)+'/video',{},30000);
-        const url=URL.createObjectURL(await result.blob());
+        const {path}=await greetingInfo(charId);
+        const result=await galleryFetch(path+'/video',{},30000);
+        const file=await result.blob();
+        if(greetingUrlPending.get(charId)!==pending){
+            const current=greetingUrlCache.get(charId);
+            if(current)return current;
+            throw Error('Greeting changed while the preview was loading.');
+        }
+        const url=URL.createObjectURL(file);
         greetingUrlCache.set(charId,url);
         return url;
     })();
     greetingUrlPending.set(charId,pending);
-    try{return await pending}finally{greetingUrlPending.delete(charId)}
+    try{return await pending}
+    finally{if(greetingUrlPending.get(charId)===pending)greetingUrlPending.delete(charId);}
 }
 function greetingStopPreview(){
+    ++greetingEditorLoad;
     const preview=document.getElementById('edit-greeting-preview');
     if(preview){preview.pause();preview.removeAttribute('src');preview.load();preview.classList.add('hidden');}
 }
@@ -5209,18 +5589,20 @@ async function greetingLoadEditor(charId){
     document.getElementById('edit-greeting-enabled').checked=char.greetingVideoEnabled!==false;
     const status=document.getElementById('edit-greeting-status');
     const remove=document.getElementById('edit-greeting-remove');
-    greetingStopPreview();remove.classList.add('hidden');status.textContent='Checking portable for a greeting video…';
+    greetingStopPreview();remove.classList.add('hidden');status.textContent='Checking the portable server for a greeting video…';
+    const load=greetingEditorLoad;
+    const stillOpen=()=>state.editingCharId===charId&&load===greetingEditorLoad;
     try{
         const info=await greetingInfo(charId);
-        if(state.editingCharId!==charId)return;
+        if(!stillOpen())return;
         if(!info.exists){status.textContent='No greeting MP4 for this character. Their normal text introduction will be used.';return;}
         remove.classList.remove('hidden');
         status.textContent='Greeting installed: default.mp4 ('+(info.size/1024/1024).toFixed(1)+' MB). Tap play to preview.';
         const src=await greetingVideoURL(charId);
-        if(state.editingCharId!==charId)return;
+        if(!stillOpen())return;
         const video=document.getElementById('edit-greeting-preview');
         video.src=src;video.classList.remove('hidden');
-    }catch(err){if(state.editingCharId===charId)status.textContent='Could not reach portable greeting storage: '+err.message;}
+    }catch(err){if(stillOpen())status.textContent='Could not reach the portable server greeting storage: '+err.message;}
 }
 function greetingInsertCard(win,thread){
     const charId=thread.charId;
@@ -5250,20 +5632,24 @@ function greetingInsertCard(win,thread){
 }
 // Use one upload path for both the character editor and the story-selection screen.
 // A greeting added after story creation must also appear in those established stories.
-async function greetingUploadForCharacter(charId,file,progress=()=>{}){
+async function greetingUploadForCharacter(charId,file,progress=()=>{},confirmReplacement=name=>confirm('Replace the greeting video for '+name+'?')){
     const char=state.characters[charId];
     if(!char)throw Error('Character no longer exists');
     if(!/\.mp4$/i.test(file.name) && file.type!=='video/mp4')throw Error('Choose an MP4 video.');
     if(file.size<1 || file.size>25*1024*1024)throw Error('Video must be between 1 byte and 25 MB.');
-    const previous=await greetingInfo(charId,true);
-    if(previous.exists&&!confirm('Replace the greeting video for '+char.name+'? The old MP4 will be replaced.'))return null;
-    progress('Uploading '+file.name+'…');
-    const result=await (await galleryFetch(greetingPath(charId),{method:'POST',headers:{'Content-Type':'video/mp4'},body:file},60000)).json();
+    progress('Checking for an existing greeting…');
+    const {exists,path}=await greetingInfo(charId,true);
+    if(exists&&!(await confirmReplacement(char.name))){progress('Existing greeting kept.');return null;}
+    progress('Uploading the greeting MP4…');
+    const result=await (await galleryFetch(path,{method:'POST',headers:{'Content-Type':'video/mp4'},body:file},60000)).json();
     greetingClearCache(charId);
+    greetingInfoCache.set(charId,{...result,path,exists:true,size:file.size});
+    greetingUrlCache.set(charId,URL.createObjectURL(file));
     char.greetingVideoEnabled=true;
     // A greeting is character media; creating the story before uploading it must
     // not permanently exclude that story from seeing the greeting.
     for(const thread of state.threads)if(thread.charId===charId)thread.greetingVideo=true;
+    progress('Video uploaded. Saving greeting settings…');
     const storySaved=await saveState();
     if(activeThread()?.charId===charId)displayChat({preserveScroll:true});
     return {...result,storySaved};
@@ -5291,7 +5677,8 @@ function greetingSetup(){
         if(!char||!confirm('Remove the optional greeting video for '+char.name+'?'))return;
         const status=document.getElementById('edit-greeting-status');
         try{
-            await galleryFetch(greetingPath(charId),{method:'DELETE'});
+            const {path}=await greetingInfo(charId,true);
+            await galleryFetch(path,{method:'DELETE'});
             greetingStopPreview();greetingClearCache(charId);
             char.greetingVideoEnabled=false;
             for(const thread of state.threads)if(thread.charId===charId)thread.greetingVideo=false;
@@ -5588,7 +5975,7 @@ async function galleryInsertIntoStory(){
     if(!thread||thread.charId!==item.charId)return galleryNotice('Open a story for this character before inserting media.');
     if(item.source==='local'&&!item.key)return galleryNotice('This local file does not have a stable gallery reference.');
     // Store a pointer, not the file bytes; the same Gallery media can appear in many stories.
-    const media={source:'gallery',storage:item.source,charId:item.charId,characterName:state.characters[item.charId]?.name||'',id:item.id,name:item.name,type:item.type,kind:galleryIsVideo(item)?'video':'image'};
+    const media={source:'gallery',storage:item.source,charId:item.charId,characterName:characterMediaName(item.charId),id:item.id,name:item.name,type:item.type,kind:galleryIsVideo(item)?'video':'image'};
     if(item.source==='local')media.key=item.key;
     thread.history.push({role:'media',text:'',mid:genId(),media,createdAt:new Date().toISOString()});
     galleryClose();
@@ -5642,7 +6029,7 @@ async function gallerySyncLocal(){
             if(!uploaded.id)throw Error('Gallery upload did not return a file ID');
             for(const m of linked){
                 m.media.storage='linux';m.media.id=uploaded.id;m.media.name=uploaded.name||item.name;
-                m.media.characterName=state.characters[charId]?.name||'';delete m.media.key;
+                m.media.characterName=characterMediaName(charId);delete m.media.key;
             }
             if(linked.length){
                 const saved=await saveState();
@@ -5707,9 +6094,7 @@ const expressionPackCache=new Map(); // charId => {items:[{expression,name,size}
 const expressionBlobURLs=new Map();  // charId/emotion => object URL, created on demand
 const expressionPendingURLs=new Map();
 function expressionPath(charId){
-    const name=state.characters[charId]?.name?.trim();
-    if(!name)throw Error('Select a character first');
-    return '/api/expressions/'+encodeURIComponent(name);
+    return '/api/expressions/'+encodeURIComponent(characterMediaName(charId));
 }
 function expressionResetRemoteCache(){
     expressionPackCache.clear();
@@ -5796,9 +6181,10 @@ async function expressionRender(){
     const charId=state.activeCharId;
     const char=state.characters[charId];
     const upload=document.getElementById('expr-zip-button');
+    const generate=document.getElementById('expr-generate-pack');
     const remove=document.getElementById('expr-remove');
     const mode=document.getElementById('expr-mode');
-    upload.disabled=!char||!galleryConnected;remove.disabled=!char||!galleryConnected;mode.disabled=!char;
+    upload.disabled=!char||!galleryConnected;generate.disabled=upload.disabled;remove.disabled=!char||!galleryConnected;mode.disabled=!char;
     mode.value=char?.expressionMode||'auto';
     if(!char){expressionMessage('Select a character first.');return;}
     if(!galleryConnected){expressionMessage('Connect to your portable gallery first to import or view expression packs.');return;}
@@ -5807,7 +6193,7 @@ async function expressionRender(){
     try{pack=await expressionLoadPack(charId)}catch(e){expressionMessage('Unable to load expressions: '+e.message);return;}
     if(charId!==state.activeCharId)return;
     remove.disabled=!pack.items.length;
-    expressionMessage(pack.items.length?char.name+' · '+pack.items.length+' expressions on portable. Choose a thumbnail for manual mode.':char.name+' has no expression pack yet. Import a ZIP to get started.');
+    expressionMessage(pack.items.length?char.name+' · '+pack.items.length+' expressions on the portable server. Choose a thumbnail for manual mode.':char.name+' has no expression pack yet. Generate one or import a ZIP.');
     if(!pack.items.length)return;
     for(const item of pack.items){
         const tile=document.createElement('button');tile.type='button';tile.className='expr-tile';
@@ -5825,6 +6211,17 @@ async function expressionRender(){
         expressionURL(charId,item.expression).then(url=>{if(img.isConnected)img.src=url}).catch(()=>{});
     }
 }
+async function expressionImportZip(charId,file){
+    const char=state.characters[charId];
+    if(!char||!galleryConnected)throw Error('Select a character and connect Linux first.');
+    if(file.size>80*1024*1024)throw Error('The maximum expression ZIP size is 80 MB.');
+    const path=expressionPath(charId);
+    const existing=await (await galleryFetch(path)).json();
+    if(existing.items?.length&&!confirm('Replace all existing expressions for '+char.name+' with this ZIP?'))return null;
+    const result=await (await galleryFetch(path,{method:'POST',headers:{'Content-Type':'application/zip'},body:file},60000)).json();
+    expressionRefreshCharacter(charId);
+    return result;
+}
 function expressionSetup(){
     document.getElementById('expr-zip-button').addEventListener('click',()=>document.getElementById('expr-zip-input').click());
     document.getElementById('expr-zip-input').addEventListener('change',async e=>{
@@ -5832,15 +6229,14 @@ function expressionSetup(){
         const charId=state.activeCharId;const char=state.characters[charId];
         if(!char||!galleryConnected)return expressionMessage('Select a character and connect portable first.');
         if(!/\.zip$/i.test(file.name))return expressionMessage('Choose an expression ZIP.');
-        if(file.size>80*1024*1024)return expressionMessage('The maximum expression ZIP size is 80 MB.');
-        if(expressionPackCache.get(charId)?.items?.length&&!confirm('Replace all existing expressions for '+char.name+' with this ZIP?'))return;
         expressionMessage('Uploading '+file.name+' for '+char.name+'…');
         try{
-            const result=await (await galleryFetch(expressionPath(charId),{method:'POST',headers:{'Content-Type':'application/zip'},body:file},60000)).json();
-            expressionRefreshCharacter(charId);await expressionLoadPack(charId);
+            const result=await expressionImportZip(charId,file);
+            if(!result){await expressionRender();return;}
             char.expressionMode=char.expressionMode||'auto';
-            await saveState();displayChat();await expressionRender();
-            expressionMessage('Imported '+result.count+' expressions for '+char.name+' to portable.');
+            await saveState();
+            await expressionRender();displayChat();
+            expressionMessage('Imported '+result.count+' expressions for '+char.name+' to the portable server.');
         }catch(err){expressionMessage('Import failed: '+err.message)}
     });
     document.getElementById('expr-refresh').addEventListener('click',()=>{if(state.activeCharId)expressionLoadPack(state.activeCharId,true).then(()=>expressionRender()).catch(e=>expressionMessage(e.message));else expressionRender()});

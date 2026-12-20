@@ -9,11 +9,12 @@ It’s a self-hosted AI roleplay frontend with separate stories for each charact
 [Download Multiverse RP](https://github.com/Schoolofmonkey/multiverse-rp/releases)
 
 - **Windows Portable** — Extract the whole ZIP and run `Start Multiverse RP.bat`. First launch downloads a portable Python runtime if needed. The app opens in your browser and keeps its story library in the `Data` folder.
+- **Windows Desktop** — Open your existing Multiverse server in a dedicated dark Windows app with zoom and hard refresh. Extract the ZIP and run `Multiverse RP.exe`. Requires WebView2 Runtime.
 - **Linux Complete** — For a Debian or DietPi server. Follow the install guide in the ZIP, keep the full `static` folder together, and connect the frontend to your Gallery service.
 
 Once the app is open, go to **AI / API**, connect your model, then create or import a character and start a story.
 
-See the [changelog](CHANGELOG.md) for the v63z changes and upgrade instructions.
+See the [changelog](CHANGELOG.md) for the v64 changes and upgrade instructions.
 
 ## What's in it
 
@@ -33,6 +34,8 @@ This is a public preview. If something breaks, open an issue with the build, you
 ### Characters and stories
 
 - Create a character from scratch or import a SillyTavern JSON card. Edit the profile, choose and crop a portrait, and add an optional MP4 greeting.
+- Draft a character with your connected AI model. Edit or export the result as a SillyTavern card, including its Main Prompt and default pins.
+- Start solo and multi-character chats separately. Add a cast to an ongoing solo chat by branching it, then carry on in either version. Cast replies show each speaker in their own bubble with their portrait.
 - Set up your own player persona. Keep multiple stories with the same character and switch between them without mixing up their histories.
 - Import or export an individual story so you can move it to another installation or keep a copy.
 

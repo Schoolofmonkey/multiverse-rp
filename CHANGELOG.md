@@ -1,3 +1,45 @@
+# Multiverse RP v64
+
+This update adds multi-character stories and an AI-assisted character creator. It also includes the Windows desktop app and expands the ComfyUI tools for portraits, scenes, expressions, and video greetings.
+
+## Solo and multi-character chats
+
+- **Characters** opens or starts solo chats. **Multi-character chats** lists group stories with their cast, and the sidebar gives solo and group chats separate entries.
+- Start a group chat by choosing a lead character, the rest of the cast, and a story style. Cast members come from the character library.
+- In a running solo chat, **Story settings → Cast → Create group branch** makes a second chat with the conversation, pinned facts, notes, and memory up to that point. Continue either story independently. Changes to the cast in an existing group apply to that group.
+- Each labelled speaker has an individual bubble, name, and portrait. The scene header and reply controls appear once per turn. Send and Regenerate ask the model to give an introduced or addressed character a line or a visible reaction. Characters mentioned in passing can stay offscreen.
+- Regenerate, Continue, editing, and story export preserve speaker attribution. When importing a group story, Multiverse matches cast members against local cards and retains the names in past dialogue.
+
+## Creating and managing characters
+
+- **Characters → Create character** drafts a card from a short brief using your connected model. Write a card manually or regenerate individual fields, including the **Main Prompt**. The creator remembers the last brief in the browser.
+- Preview or reroll a portrait before saving. Import a text-to-image ComfyUI workflow for a fresh portrait, or supply a reference to use your identity-edit workflow.
+- Edit and export SillyTavern v2 JSON cards from the profile editor. Exports include the portrait, Main Prompt, character lorebook, and character-specific default pins. Story pins are saved independently with the story.
+- Delete a card from the profile editor. Stories owned by a deleted card are retained in storage.
+- Generated cards get a Gallery folder. Names with quotes or other unsupported filename characters keep their display name and use a safe folder name.
+
+## ComfyUI and media
+
+- **Portraits** support a saved text-to-image workflow separate from the identity-edit workflow. Rerolls generate a fresh seed. The app verifies that a saved portrait workflow has been returned by the server.
+- **Scene images** use each visible person’s established appearance and the current scene’s wardrobe. Choose **Crop scene reference** in the profile editor to save a separate face reference for `/sd scene`. The crop travels with the exported card. New AI cards put the opening outfit in the first message so it can change with the story.
+- **Expressions** can be generated from a portrait or a cropped face reference. Select the starter set or choose from the full set, preview and reroll expressions individually, then download a ZIP or install the pack in Multiverse. Krea2 expression generation reduces reference strength so the expression has room to change.
+- **Video greetings** support 5-, 10-, and 15-second previews using the included MiniMax H3 ComfyUI workflow template. Enter the exact spoken line and optional voice or accent direction. Save the preview as the greeting or download the MP4. The usual text opening stays in the chat.
+- Portrait and scene workflows use your own ComfyUI setup. Video generation needs compatible MiniMax H3 models and nodes. Model weights for image generation and video greetings are supplied separately by the user.
+
+## Story continuity and desktop
+
+- Scene headers carry forward established time, date, location, and weather. The date can fall back to story information when the model leaves it out.
+- The new **Windows Desktop** app uses WebView2 to open an existing Multiverse server. It has a dark window, zoom controls, and **Server → Hard refresh** (`Ctrl+Shift+R`) for loading fresh files while retaining local settings and recovery data. Windows Portable includes its own local server.
+
+## Install or update
+
+- **Linux Complete** supports Debian and DietPi. For a fresh install, follow `INSTALL-OFFLINE-MODEL-FIRST.txt`. To update an existing installation, copy the app files and updated Gallery bridge from `multiverse-rp/` into their matching locations, keeping your site configuration and data. Restart the Gallery service and reload the browser.
+- **Windows Portable** runs on 64-bit Windows 10 and 11. Extract the ZIP and run `Start Multiverse RP.bat`. For an upgrade, close the old server, extract to a fresh folder, and copy over your existing `Data` folder. You can also bring over your existing runtime.
+- **Windows Desktop** is a separate download for an existing Linux or Portable server. Extract the whole ZIP, run `Multiverse RP.exe`, and enter the server address. It requires Microsoft Edge WebView2 Runtime.
+- **Source** includes the Linux server and frontend, the Windows Portable server and frontend, and the Windows desktop app source. Both complete editions include the optional Semantic Recall model.
+
+---
+
 # Multiverse RP v63z
 
 A cumulative update for the public v63g release. The downloads include complete Linux and Windows Portable editions and the matching source for both.

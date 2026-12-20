@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Multiverse RP ComfyUI image-to-image bridge (standard library only)."""
+"""Multiverse RP ComfyUI scenes, portraits, and video greeting previews."""
 from __future__ import annotations
 import base64
 import copy
@@ -18,6 +18,11 @@ from urllib.request import Request, urlopen
 _JOBS = {}
 _LOCK = threading.RLock()
 _MAX_IMAGE = 12 * 1024 * 1024
+_MAX_GREETING = 25 * 1024 * 1024
+_GREETING_FRAMES = {5: 124, 10: 243, 15: 362}  # H3 takes 17n + 5 frames at 24 FPS.
+_EXPRESSION_REFERENCE_BOOST = 0.75
+_DEFAULT_PORTRAIT_PATH = Path(__file__).with_name('multiverse_portrait_default.json')
+_GREETING_WORKFLOW_PATH = Path(__file__).with_name('multiverse_greeting_h3.json')
 
 def _url_check(url):
     value = urlsplit(url)
@@ -31,20 +36,29 @@ def _url_check(url):
         raise ValueError('Could not resolve ComfyUI host') from error
     return url.rstrip('/')
 
-def _api(url, path, data=None, timeout=12):
+def _api(url, path, data=None, timeout=12, *, content_type=None, max_bytes=_MAX_IMAGE):
     _url_check(url)
     headers={}
     if data is not None:
-        data=json.dumps(data).encode('utf-8'); headers['Content-Type']='application/json'
+        if content_type is None:
+            data=json.dumps(data).encode('utf-8')
+        headers['Content-Type']=content_type or 'application/json'
     with urlopen(Request(url+path, data=data, headers=headers), timeout=timeout) as response:
-        result=response.read(12*1024*1024+1)
-    if len(result)>12*1024*1024: raise ValueError('ComfyUI response too large')
+        result=response.read(max_bytes+1)
+    if len(result)>max_bytes: raise ValueError('ComfyUI response too large')
     return result
 
 def _load(path):
     if not path.exists(): return {}
     obj=json.loads(path.read_text(encoding='utf-8'))
     return obj if isinstance(obj, dict) else {}
+
+def _portrait_settings(config):
+    saved = config.get('portraitWorkflow')
+    if saved:
+        return saved, 'saved'
+    default = _load(_DEFAULT_PORTRAIT_PATH)
+    return (default, 'default') if default else (None, None)
 
 def _save(path, obj):
     path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -62,44 +76,107 @@ def _substitute(obj, replacements):
     if isinstance(obj, str) and obj in replacements:return replacements[obj]
     return obj
 
+def _avatar(value):
+    raw=value.split(',',1)[-1]
+    if len(raw)>_MAX_IMAGE*1.5:raise ValueError('Character avatar is too large')
+    decoded=base64.b64decode(raw,validate=True)
+    if not decoded or len(decoded)>_MAX_IMAGE:raise ValueError('Character avatar must be smaller than 12 MB')
+    if not (decoded.startswith(b'\x89PNG\r\n\x1a\n') or decoded.startswith(b'\xff\xd8\xff') or decoded.startswith(b'RIFF') and decoded[8:12]==b'WEBP'):
+        raise ValueError('Character avatar must be PNG, JPG or WebP')
+    return raw
+
+def _validate_workflow(workflow, reference):
+    if not isinstance(workflow,dict) or not workflow or len(workflow)>500:
+        raise ValueError('Import a ComfyUI API-format workflow JSON')
+    source=json.dumps(workflow)
+    expected=('%prompt%','%width%','%height%','%seed%')
+    if not all(key in source for key in expected):
+        raise ValueError('Workflow must include the prompt, width, height, and seed placeholders')
+    has_avatar_loader=any(isinstance(n,dict) and n.get('class_type')=='ETN_LoadImageBase64' for n in workflow.values())
+    if reference and (not has_avatar_loader or '%char_avatar%' not in source):
+        raise ValueError('Reference workflow requires the ETN_LoadImageBase64 avatar node and %char_avatar%')
+    if not reference and '%char_avatar%' in source:
+        raise ValueError('The text-to-image portrait workflow cannot use %char_avatar%')
+
+def _upload_greeting_frame(url, avatar):
+    image=base64.b64decode(_avatar(avatar))
+    ext='png' if image.startswith(b'\x89PNG\r\n\x1a\n') else 'webp' if image.startswith(b'RIFF') else 'jpg'
+    filename='MultiverseGreeting-'+uuid.uuid4().hex+'.'+ext
+    boundary=uuid.uuid4().hex
+    body=(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\ntemp\r\n'
+        f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{filename}"\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n'
+    ).encode()+image+f'\r\n--{boundary}--\r\n'.encode()
+    result=json.loads(_api(url,'/upload/image',body,30,content_type='multipart/form-data; boundary='+boundary))
+    if result.get('type')!='temp' or result.get('name')!=filename or result.get('subfolder'):
+        raise ValueError('ComfyUI did not accept the greeting’s first frame.')
+    return filename+' [temp]'
+
 def _worker(job_id, config, args, folder):
     try:
-        raw=args['avatar'].split(',',1)[-1]
-        if len(raw)>_MAX_IMAGE*1.5:raise ValueError('Character avatar is too large')
-        decoded=base64.b64decode(raw,validate=True)
-        if not decoded or len(decoded)>_MAX_IMAGE:raise ValueError('Character avatar must be smaller than 12 MB')
-        if not (decoded.startswith(b'\x89PNG\r\n\x1a\n') or decoded.startswith(b'\xff\xd8\xff') or decoded.startswith(b'RIFF') and decoded[8:12]==b'WEBP'):
-            raise ValueError('Character avatar must be PNG, JPG or WebP')
-        replacements={'%char_avatar%':raw,'%prompt%':args['prompt'],'%width%':args['width'],'%height%':args['height'],'%seed%':args['seed']}
-        prompt=_substitute(copy.deepcopy(config['workflow']),replacements)
-        # Override optional KSampler parameters without altering the stored template.
-        for node in prompt.values():
-            if not isinstance(node,dict) or node.get('class_type')!='KSampler':continue
-            for field in ('steps','cfg','denoise','sampler_name','scheduler'):
-                if field in args and field in node.get('inputs',{}):node['inputs'][field]=args[field]
+        is_video=args['mode']=='greeting'
         with _LOCK:_JOBS[job_id]['status']='running'
+        replacements={'%prompt%':args['prompt'],'%width%':args['width'],'%height%':args['height'],'%seed%':args['seed']}
+        if is_video:
+            replacements['%first_frame%']=_upload_greeting_frame(config['url'],args['avatar'])
+            replacements['%frames%']=_GREETING_FRAMES[args['duration']]
+        elif args.get('avatar'):replacements['%char_avatar%']=_avatar(args['avatar'])
+        prompt=_substitute(copy.deepcopy(config['workflow']),replacements)
+        # Let expressions depart from the source pose without changing the saved workflow.
+        for node in prompt.values():
+            if not isinstance(node,dict):continue
+            kind=node.get('class_type')
+            inputs=node.get('inputs',{})
+            if args['mode']=='expression' and kind=='Krea2EditModelPatch':
+                boost=inputs.get('ref_boost',1.0)
+                if isinstance(boost,(int,float)):
+                    inputs['ref_boost']=min(boost,_EXPRESSION_REFERENCE_BOOST)
+            elif kind=='KSampler':
+                for field in ('steps','cfg','denoise','sampler_name','scheduler'):
+                    if field in args and field in inputs:inputs[field]=args[field]
         submitted=json.loads(_api(config['url'],'/prompt',{'prompt':prompt,'client_id':'multiverse-rp'},30))
         pid=submitted.get('prompt_id')
         if not pid:raise ValueError('ComfyUI rejected the workflow: '+str(submitted.get('node_errors') or submitted)[:600])
-        deadline=time.monotonic()+600
-        images=[]
+        deadline=time.monotonic()+(1200 if is_video else 600)
+        media=[]
         while time.monotonic()<deadline:
             history=json.loads(_api(config['url'],'/history/'+quote(pid,safe=''), timeout=15))
             record=history.get(pid,{})
             status=record.get('status') or {}
             if status.get('status_str')=='error':raise ValueError('ComfyUI execution failed: '+str(status.get('messages',[]))[-700:])
-            for output in record.get('outputs',{}).values():images.extend(output.get('images',[]))
-            if images:break
+            for output in record.get('outputs',{}).values():
+                if is_video:
+                    for key in ('videos','gifs','images'):
+                        media.extend(item for item in output.get(key,[]) if item.get('filename','').lower().endswith('.mp4'))
+                else:
+                    media.extend(output.get('images',[]))
+            if media:break
             time.sleep(2)
-        if not images:raise TimeoutError('ComfyUI returned no output image within 10 minutes')
-        selected=next((i for i in images if i.get('type')=='output'),images[0])
+        if not media:raise TimeoutError('ComfyUI returned no greeting MP4 within 20 minutes' if is_video else 'ComfyUI returned no output image within 10 minutes')
+        selected=next((i for i in media if i.get('type')=='output'),media[0])
         params=urlencode({'filename':selected['filename'],'subfolder':selected.get('subfolder',''),'type':selected.get('type','output')})
+        if is_video:
+            video=_api(config['url'],'/view?'+params,timeout=60,max_bytes=_MAX_GREETING)
+            if len(video)<12 or video[4:8]!=b'ftyp':raise ValueError('ComfyUI did not return an MP4 greeting.')
+            with _LOCK:
+                previews=[key for key,job in _JOBS.items() if 'videoData' in job]
+                for key in previews[:-2]:_JOBS.pop(key,None)
+                _JOBS[job_id].update(status='complete',videoData=video)
+            return
         img=_api(config['url'],'/view?'+params,timeout=30)
         if not img or len(img)>25*1024*1024:raise ValueError('Generated image exceeds gallery size limit')
         if img.startswith(b'\x89PNG\r\n\x1a\n'): ext='.png'
         elif img.startswith(b'\xff\xd8\xff'):ext='.jpg'
         elif img.startswith(b'RIFF') and img[8:12]==b'WEBP':ext='.webp'
         else:raise ValueError('ComfyUI returned an unsupported image type')
+        if folder is None:
+            mime={'.jpg':'jpeg','.png':'png','.webp':'webp'}[ext]
+            with _LOCK:
+                previews=[key for key,job in _JOBS.items() if job.get('imageData')]
+                for key in previews[:-7]:_JOBS.pop(key,None)
+                _JOBS[job_id].update(status='complete',imageData='data:image/'+mime+';base64,'+base64.b64encode(img).decode('ascii'))
+            return
         folder.mkdir(parents=True,exist_ok=True,mode=0o750)
         filename='ComfyUI_Generated__'+uuid.uuid4().hex[:12]+ext
         path=folder/filename
@@ -114,21 +191,32 @@ def handle(handler, method, root, settings_path):
     pathname=urlsplit(handler.path).path
     cfg_path=settings_path.parent/'image_generation_settings.json'
     try:
+        if method=='POST' and pathname=='/api/imagegen/character-folder':
+            length=int(handler.headers.get('Content-Length','0'))
+            if not 1<=length<=4096:return handler.error(413,'Character folder request too large')
+            body=json.loads(handler.rfile.read(length))
+            name=body.get('character')
+            if not isinstance(name,str):raise ValueError('Invalid character name')
+            folder=handler.folder(name)
+            folder.mkdir(parents=True,exist_ok=True,mode=0o750)
+            return handler.as_json(200,{'character':folder.name})
         if method=='GET' and pathname=='/api/imagegen/settings':
             cfg=_load(cfg_path)
-            return handler.as_json(200,{'url':cfg.get('url',''),'workflow':cfg.get('workflow')})
+            portrait, source = _portrait_settings(cfg)
+            return handler.as_json(200,{'url':cfg.get('url',''),'workflow':cfg.get('workflow'),
+                                        'portraitWorkflow':portrait,'portraitWorkflowSource':source,
+                                        'greetingVideoWorkflow':_GREETING_WORKFLOW_PATH.is_file()})
         if method=='PUT' and pathname=='/api/imagegen/settings':
             length=int(handler.headers.get('Content-Length','0'))
-            if length<1 or length>512*1024:return handler.error(413,'Image-generation settings too large')
+            if length<1 or length>1024*1024:return handler.error(413,'Image-generation settings too large')
             body=json.loads(handler.rfile.read(length))
             url=_url_check(str(body.get('url','')))
             workflow=body.get('workflow')
-            if not isinstance(workflow,dict) or not workflow or len(workflow)>500:raise ValueError('Import a ComfyUI API-format workflow JSON')
-            if not any(isinstance(n,dict) and n.get('class_type')=='ETN_LoadImageBase64' for n in workflow.values()):
-                raise ValueError('Workflow requires an ETN_LoadImageBase64 avatar node')
-            if not all(json.dumps(workflow).find(placeholder)>=0 for placeholder in ('%prompt%','%char_avatar%','%width%','%height%','%seed%')):
-                raise ValueError('Workflow must include the five expected placeholders')
-            _save(cfg_path,{'url':url,'workflow':workflow})
+            portrait=body.get('portraitWorkflow',_load(cfg_path).get('portraitWorkflow'))
+            if workflow is not None:_validate_workflow(workflow,True)
+            if portrait is not None:_validate_workflow(portrait,False)
+            if not workflow and not portrait:raise ValueError('Import a scene or portrait workflow')
+            _save(cfg_path,{'url':url,'workflow':workflow,'portraitWorkflow':portrait})
             return handler.as_json(200,{'saved':True})
         if method=='GET' and pathname=='/api/imagegen/test':
             cfg=_load(cfg_path);url=_url_check(cfg.get('url',''))
@@ -139,12 +227,21 @@ def handle(handler, method, root, settings_path):
             if length<1 or length>17*1024*1024:return handler.error(413,'Image generation request too large')
             args=json.loads(handler.rfile.read(length))
             cfg=_load(cfg_path)
-            if not cfg.get('workflow') or not cfg.get('url'):raise ValueError('Save the ComfyUI server and workflow in Image Generation settings first')
-            name=handler.folder(args.get('character','')).name
+            mode=args.setdefault('mode','scene')
+            if mode not in ('scene','portrait','expression','greeting'):raise ValueError('Invalid image-generation mode')
+            avatar=args.get('avatar','')
+            use_reference=mode!='portrait' or bool(avatar)
+            if mode=='greeting':
+                workflow=_load(_GREETING_WORKFLOW_PATH)
+                if not workflow:raise ValueError('Install the MiniMax H3 greeting workflow on the Gallery server.')
+            else:
+                workflow=cfg.get('workflow') if use_reference else _portrait_settings(cfg)[0]
+            if not workflow or not cfg.get('url'):raise ValueError('Save your ComfyUI server and workflow in Image Gen first.')
+            folder=handler.folder(args.get('character','')) if mode=='scene' else None
             prompt=args.get('prompt','')
             if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=6000:raise ValueError('Prompt must be between 1 and 6000 characters')
-            avatar=args.get('avatar','')
-            if not isinstance(avatar,str) or not avatar or len(avatar)>17*1024*1024:raise ValueError('Missing or oversized character avatar')
+            if not isinstance(avatar,str) or (use_reference and not avatar) or len(avatar)>17*1024*1024:
+                raise ValueError('Missing or oversized character avatar')
             def integer(key, default, low, high):
                 raw=args.get(key,default)
                 if isinstance(raw,bool) or not isinstance(raw,int) or not low<=raw<=high:raise ValueError('Invalid '+key)
@@ -152,19 +249,28 @@ def handle(handler, method, root, settings_path):
             args['width']=integer('width',1024,256,2048)
             args['height']=integer('height',1024,256,2048)
             args['seed']=integer('seed',0,0,2**63-1)
+            if mode=='greeting':
+                duration=integer('duration',5,5,15)
+                if duration not in _GREETING_FRAMES:raise ValueError('Choose a greeting duration of 5, 10, or 15 seconds.')
+                args['duration']=duration
             args['prompt']=prompt.strip()
             if len(_JOBS)>500:
                 with _LOCK:
                     for ident in list(_JOBS)[:250]:
-                        if _JOBS[ident]['status']!='running':_JOBS.pop(ident,None)
+                        if _JOBS[ident]['status'] in ('complete','error'):_JOBS.pop(ident,None)
             job_id=uuid.uuid4().hex
-            with _LOCK:_JOBS[job_id]={'status':'queued','character':name}
-            threading.Thread(target=_worker,args=(job_id,cfg,args,handler.folder(name)),daemon=True).start()
+            with _LOCK:_JOBS[job_id]={'status':'queued','character':folder.name if folder else ''}
+            threading.Thread(target=_worker,args=(job_id,{'url':cfg['url'],'workflow':workflow},args,folder),daemon=True).start()
             return handler.as_json(202,{'jobId':job_id,'status':'queued'})
         if method=='GET' and pathname.startswith('/api/imagegen/jobs/'):
-            ident=pathname.rsplit('/',1)[-1]
+            ident, _, media_type=pathname[len('/api/imagegen/jobs/'):].partition('/')
             with _LOCK:job=dict(_JOBS.get(ident,{}))
-            return handler.as_json(200,job) if job else handler.error(404,'Unknown image-generation job')
+            if not job:return handler.error(404,'Unknown image-generation job')
+            video=job.pop('videoData',None)
+            if media_type=='video':
+                return handler.reply(200,'video/mp4',video) if video is not None else handler.error(404,'Greeting preview is not ready.')
+            if media_type:return handler.error(404,'Unknown image-generation route')
+            return handler.as_json(200,job)
         return handler.error(404,'Unknown image-generation route')
     except Exception as error:
         return handler.error(400,str(error)[:800])

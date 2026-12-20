@@ -18,6 +18,7 @@
 }
 #new-story-dialog::backdrop{background:rgba(0,0,0,.65)}
 #new-story-title{font-size:20px;font-weight:700;overflow-wrap:anywhere}
+#new-story-lead-field:not([hidden]){display:grid;gap:5px;margin-top:12px}
 #new-story-styles{display:grid;gap:8px;margin:14px 0;padding:0;border:0}
 .new-story-style{
   display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;
@@ -28,6 +29,35 @@
 .new-story-style strong,.new-story-style small{display:block}
 .new-story-style small{color:var(--muted);font-size:13px;line-height:1.4;margin-top:2px}
 .new-story-actions{display:flex;justify-content:flex-end;gap:8px}
+.cast-options{display:grid;gap:4px;max-height:158px;overflow-y:auto;margin:6px 0 12px}
+.cast-choice{display:flex;align-items:center;gap:9px;padding:5px;cursor:pointer}
+.cast-choice input{accent-color:var(--accent)}
+.cast-choice img{width:30px;height:36px;border-radius:7px;object-fit:cover}
+.chat-message-content{display:flex;flex-direction:column;align-items:inherit;gap:10px;min-width:0;max-width:100%}
+.cast-speaker{margin-bottom:4px;color:var(--accent);font:600 13px/1.3 system-ui,sans-serif;white-space:normal}
+.cast-scene-header{color:var(--muted);overflow-wrap:anywhere}
+.studio-chat .chat-message-line.cast-narration>.message-bubble{max-width:100%!important}
+@media(max-width:800px){.chat-message-content{width:100%}}
+#character-creator,#greeting-generator,#expression-generator{width:min(680px,calc(100% - 24px));max-height:88dvh;margin:auto;padding:18px;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:16px}
+#character-creator::backdrop,#greeting-generator::backdrop,#expression-generator::backdrop{background:rgba(0,0,0,.65)}
+#character-creator [hidden],#greeting-generator [hidden],#expression-generator [hidden]{display:none}
+#expression-generator summary{cursor:pointer}
+#expression-generator-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:10px 0}
+#expression-generator-options label{display:flex;align-items:center;gap:6px}
+#expression-generator-previews{margin-top:12px}
+#expression-generator-previews figure{margin:0}
+#expression-generator-previews img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
+#expression-reference-preview{width:52px;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
+#expression-reference-crop{width:min(920px,100%);max-width:100%;max-height:100dvh;margin:auto;padding:0;border:0;background:transparent}
+#expression-reference-crop::backdrop{background:rgba(3,6,14,.88)}
+#expression-reference-crop>#avatar-crop-modal{position:static;padding:0;background:transparent;backdrop-filter:none}
+#greeting-generator-preview{display:block;max-width:100%;max-height:46dvh;margin:10px auto}
+.creator-fields{display:grid;gap:10px}
+.creator-fields textarea{width:100%;min-height:74px;resize:vertical}
+.creator-field-head,.creator-actions,.creator-portrait-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.creator-field-head{justify-content:space-between}
+.creator-actions{margin-top:12px}
+.creator-portrait-preview{width:100px;aspect-ratio:4/5;object-fit:cover;border-radius:10px}
 #composer-gallery-toggle{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   flex:none;height:44px;min-width:44px;padding:0 12px;font-size:13px
@@ -118,6 +148,8 @@
 .recent-character-list .recent-character[aria-current="true"]{border-color:var(--stroke);background:var(--accent-soft)}
 .recent-character img{width:30px;height:36px;object-fit:cover;object-position:center top;border-radius:6px;flex:none}
 .recent-character span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:650}
+.recent-character-label{display:grid;gap:2px;min-width:0}
+.recent-character-cast{color:var(--accent);font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 #character-home .character-home-inner{max-width:1320px}
 #character-home .library-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 #character-home .library-heading h1{margin:0}
@@ -132,6 +164,13 @@
 .home-character-card .home-character-card-body{padding:11px 12px 3px;min-height:0}
 .home-character-card .library-card-actions{display:flex;justify-content:space-between;gap:6px;padding:5px 9px 9px;margin-top:auto}
 .home-character-card .library-card-actions button{padding:5px 10px;font-size:11px}
+.library-views{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.group-library-tools{margin-bottom:12px}
+.group-story-list .group-story-row{width:100%;justify-content:flex-start;text-align:left;white-space:normal}
+.group-story-row img{width:42px;height:52px;border-radius:8px;object-fit:cover;flex:none}
+.group-story-card-text{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.group-story-card-text small{white-space:normal;text-align:left}
+#recent-group-chats{margin-top:12px}
 .library-card-open:focus-visible,.library-card-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #library-detail{
   width:min(840px,calc(100% - 28px));max-width:none;max-height:86dvh;margin:auto;padding:0;
@@ -158,7 +197,7 @@
 .library-story-list{display:grid;gap:6px}
 .library-story-list button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
 .library-story-list button span{min-width:0;overflow-wrap:anywhere}
-.library-story-list button small{flex:none;color:var(--muted)}
+.library-story-list button small{flex:0 1 auto;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 @media(max-width:800px){
   #recent-chats{display:none}
   #home-character-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -176,12 +215,111 @@
 <dialog id="new-story-dialog" aria-labelledby="new-story-title">
   <form method="dialog">
     <h2 id="new-story-title">New story</h2>
+    <label id="new-story-lead-field" hidden>Lead character
+      <select id="new-story-lead" class="setting-input"></select>
+    </label>
     <fieldset id="new-story-styles" aria-label="Story style"></fieldset>
+    <details id="new-story-cast-details">
+      <summary>Cast</summary>
+      <div class="cast-options" id="new-story-cast" aria-label="Add characters to this story"></div>
+    </details>
     <div class="new-story-actions">
       <button type="button" id="new-story-cancel" class="setting-btn secondary">Cancel</button>
       <button type="submit" value="start" class="setting-btn">Start story</button>
     </div>
   </form>
+</dialog>
+<dialog id="expression-generator" aria-labelledby="expression-generator-heading">
+  <div class="global-notes-head"><strong id="expression-generator-heading">Generate expression pack</strong><button type="button" class="icon-btn" id="expression-generator-close" aria-label="Close expression generator">×</button></div>
+  <div class="creator-portrait-tools">
+    <img id="expression-reference-preview" alt="Expression reference"/>
+    <label class="setting-label" for="expression-generator-reference">Reference
+      <select class="setting-input" id="expression-generator-reference">
+        <option value="profile">Profile picture</option>
+        <option value="face" disabled>Face crop</option>
+      </select>
+    </label>
+    <button type="button" class="setting-btn secondary" id="expression-generator-crop">Crop face reference</button>
+  </div>
+  <p class="setting-note">For full-body pictures, crop to the head and shoulders before generating. The crop is only used for this pack.</p>
+  <details>
+    <summary>Choose expressions</summary>
+    <div class="creator-actions">
+      <button type="button" class="setting-btn secondary" id="expression-generator-starter">Use starter set</button>
+      <button type="button" class="setting-btn secondary" id="expression-generator-all">Select all</button>
+    </div>
+    <div id="expression-generator-options"></div>
+  </details>
+  <div class="creator-actions">
+    <button type="button" class="setting-btn" id="expression-generator-run">Generate selected</button>
+    <button type="button" class="setting-btn secondary" id="expression-generator-stop" hidden>Stop</button>
+    <button type="button" class="setting-btn secondary" id="expression-generator-download" disabled>Download ZIP</button>
+    <button type="button" class="setting-btn secondary" id="expression-generator-install" disabled>Use in Multiverse</button>
+  </div>
+  <p class="setting-note" id="expression-generator-status" role="status"></p>
+  <div class="expr-grid" id="expression-generator-previews"></div>
+</dialog>
+<dialog id="expression-reference-crop" aria-labelledby="avatar-crop-title"></dialog>
+<dialog id="character-creator" aria-labelledby="creator-heading">
+  <div class="global-notes-head"><strong id="creator-heading">Create character</strong><button type="button" class="icon-btn" id="creator-close" aria-label="Close character creator">×</button></div>
+  <label class="setting-label" for="creator-brief">Describe the character you want</label>
+  <textarea class="setting-input" id="creator-brief" rows="3" placeholder="Personality, appearance, voice, and the story you have in mind"></textarea>
+  <div class="creator-actions">
+    <button type="button" class="setting-btn" id="creator-generate">Draft with AI</button>
+    <button type="button" class="setting-btn secondary" id="creator-manual">Start with empty fields</button>
+  </div>
+  <p class="setting-note" id="creator-status" role="status"></p>
+  <details id="creator-response" hidden>
+    <summary>Show model response</summary>
+    <textarea class="setting-input" id="creator-response-text" aria-label="Model response" rows="5" readonly></textarea>
+  </details>
+  <div id="creator-draft" hidden>
+    <div class="creator-fields" id="creator-fields"></div>
+    <div class="creator-portrait-tools">
+      <img id="creator-portrait-preview" class="creator-portrait-preview" alt="Portrait preview" hidden/>
+      <button type="button" class="setting-btn secondary" id="creator-portrait">Generate portrait</button>
+      <label class="setting-label" for="creator-portrait-file">Upload portrait or reference</label>
+      <input type="file" id="creator-portrait-file" accept="image/png,image/jpeg,image/webp"/>
+      <button type="button" class="setting-btn secondary" id="creator-clear-reference" hidden>Stop using reference</button>
+    </div>
+    <p class="setting-note" id="creator-portrait-status" role="status"></p>
+    <div class="creator-actions">
+      <button type="button" class="setting-btn secondary" id="creator-greeting-generate">Generate video greeting</button>
+      <button type="button" class="setting-btn secondary" id="creator-greeting-clear" hidden>Remove video from draft</button>
+    </div>
+    <p class="setting-note" id="creator-greeting-status" role="status"></p>
+    <div class="creator-actions">
+      <button type="button" class="setting-btn" id="creator-save">Save to library</button>
+      <button type="button" class="setting-btn secondary" id="creator-export">Download card JSON</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="greeting-generator" aria-labelledby="greeting-generator-heading">
+  <div class="global-notes-head"><strong id="greeting-generator-heading">Video greeting</strong><button type="button" class="icon-btn" id="greeting-generator-close" aria-label="Close video greeting">×</button></div>
+  <label class="setting-label" for="greeting-generator-line">Spoken line (optional)</label>
+  <textarea class="setting-input" id="greeting-generator-line" maxlength="300" rows="2" placeholder="Hey, come on in."></textarea>
+  <div class="creator-fields">
+    <label class="setting-label">Voice direction (optional)<input class="setting-input" id="greeting-generator-voice" maxlength="130" placeholder="e.g. Warm, with a Donegal accent"></label>
+    <label class="setting-label">Duration
+      <select class="setting-input" id="greeting-generator-duration">
+        <option value="5" selected>5 seconds</option>
+        <option value="10">10 seconds</option>
+        <option value="15">15 seconds</option>
+      </select>
+    </label>
+  </div>
+  <p class="setting-note">Enter the exact words to say. Add a tag like [Spanish] to choose the language, or use Voice direction to set the accent and delivery.</p>
+  <p class="setting-note" id="greeting-generator-status" role="status"></p>
+  <video id="greeting-generator-preview" hidden controls playsinline preload="metadata" aria-label="Generated greeting preview"></video>
+  <div class="creator-actions">
+    <button class="setting-btn" type="button" id="greeting-generator-generate">Generate video</button>
+    <button class="setting-btn secondary" type="button" id="greeting-generator-use" disabled>Save greeting</button>
+    <button class="setting-btn secondary" type="button" id="greeting-generator-download" disabled>Download MP4</button>
+  </div>
+  <div class="creator-actions" id="greeting-generator-replacement" hidden>
+    <button class="setting-btn" type="button" id="greeting-generator-replace">Replace greeting</button>
+    <button class="setting-btn secondary" type="button" id="greeting-generator-keep">Keep existing</button>
+  </div>
 </dialog>
 <dialog id="character-import-review" aria-labelledby="character-import-title">
   <h2 id="character-import-title" class="text-lg font-bold">Import Character</h2>
@@ -244,9 +382,13 @@
 <button class="w-full py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-bold transition" onclick="document.getElementById('avatar-import').click()">Choose Image</button>
 <button class="setting-btn secondary" type="button" id="character-import-default-portrait">Use default portrait</button>
 </div>
-<section id="recent-chats" aria-label="Recent chats" hidden>
-  <p class="text-xs font-bold text-slate-500 uppercase">RECENT CHATS</p>
+<section id="recent-chats" aria-label="Recent solo chats" hidden>
+  <p class="text-xs font-bold text-slate-500 uppercase">Recent solo chats</p>
   <div class="recent-character-list" id="thread-list"></div>
+</section>
+<section id="recent-group-chats" aria-label="Recent multi-character chats" hidden>
+  <p class="text-xs font-bold text-slate-500 uppercase">Multi-character chats</p>
+  <div class="recent-character-list" id="group-thread-list"></div>
 </section>
 <div class="space-y-3 sidebar-stories-section">
 <div class="grid grid-cols-2 gap-2">
@@ -255,7 +397,7 @@
 <input accept=".json,application/json" class="hidden" id="backup-file" type="file"/>
 </div>
 <button class="w-full py-1 bg-slate-900 border border-slate-700 rounded-lg text-[10px] text-slate-400 hover:text-white" id="download-legacy" title="Download the archived old browser cache if one was found">Download old browser recovery (if available)</button>
-<button class="w-full py-2 border border-dashed border-slate-700 hover:border-blue-500 rounded-lg text-xs text-slate-400 hover:text-blue-400 transition" id="new-thread-btn">+ New Story</button>
+<button class="w-full py-2 border border-dashed border-slate-700 hover:border-blue-500 rounded-lg text-xs text-slate-400 hover:text-blue-400 transition" id="new-thread-btn">+ New solo chat</button>
 <button id="mobile-purge-story" class="mobile-only-purge" type="button">Purge selected story (confirmation required)</button>
 </div>
 </div>
@@ -302,7 +444,7 @@
    <button type="button" id="story-history-close" aria-label="Close Chat History" class="story-history-close">×</button>
   </div>
   <div class="story-history-toolbar">
-   <button id="story-history-new" type="button" class="story-history-primary">＋ New Story</button>
+   <button id="story-history-new" type="button" class="story-history-primary">＋ New solo chat</button>
    <button id="story-history-import" type="button" class="story-history-action">⇧ Import Story</button>
    <input type="file" id="story-import-file" class="hidden" accept=".json,.jsonl,application/json,application/x-ndjson,text/plain"/>
    <div class="story-history-backups-wrap">
@@ -325,6 +467,11 @@
       <h1 id="home-title">Character library</h1>
       <button type="button" class="setting-btn secondary" id="library-back" hidden>Back to chat</button>
     </header>
+    <nav class="library-views" aria-label="Library views">
+      <button type="button" id="library-view-characters" class="setting-btn" aria-pressed="true" aria-controls="solo-library-panel">Characters</button>
+      <button type="button" id="library-view-groups" class="setting-btn secondary" aria-pressed="false" aria-controls="group-library-panel">Multi-character chats</button>
+    </nav>
+    <section id="solo-library-panel" aria-label="Characters and solo chats">
     <div class="library-toolbar">
       <input class="setting-input" id="library-search" type="search" aria-label="Search character library" placeholder="Search by name or tag…" autocomplete="off"/>
       <select class="setting-input" id="library-sort" aria-label="Sort characters">
@@ -332,7 +479,15 @@
         <option value="name">Name A–Z</option>
       </select>
     </div>
+    <button type="button" id="open-character-creator" class="setting-btn">＋ Create character</button>
     <div id="home-character-grid" class="home-character-grid"></div>
+    </section>
+    <section id="group-library-panel" aria-label="Multi-character chats" hidden>
+      <div class="group-library-tools">
+        <button type="button" id="group-library-new" class="setting-btn">＋ New multi-character chat</button>
+      </div>
+      <div id="group-story-list" class="library-story-list group-story-list"></div>
+    </section>
   </div>
 </main>
 <dialog id="library-detail" aria-labelledby="library-detail-name">
@@ -545,7 +700,8 @@ Enable Author's Note
   <p class="expr-panel-info">Each character can have a ZIP containing named emotion portraits (such as neutral.png, joy.png and anger.png). The pack is saved to Linux under char/&lt;character name&gt;/expressions/ and is not part of your chat history.</p>
   <div class="expr-toolbar">
     <input type="file" accept=".zip,application/zip" id="expr-zip-input" class="hidden"/>
-    <button type="button" class="expr-action primary" id="expr-zip-button">⇧ Import expression ZIP</button>
+    <button type="button" class="expr-action primary" id="expr-generate-pack">Generate expression pack</button>
+    <button type="button" class="expr-action" id="expr-zip-button">⇧ Import expression ZIP</button>
     <button type="button" class="expr-action" id="expr-refresh">Refresh</button>
     <button type="button" class="expr-action danger" id="expr-remove">Remove pack</button>
   </div>
@@ -566,6 +722,8 @@ Enable Author's Note
 <label>ComfyUI server URL<input id="comfy-url" type="url" spellcheck="false"></label>
 <label>ComfyUI API workflow JSON<input id="comfy-workflow-file" type="file" accept=".json,application/json"></label>
 <p id="comfy-workflow-info" class="comfy-help">Import a ComfyUI API-format workflow</p>
+<label>Replace text-to-image portrait workflow<input id="comfy-portrait-workflow-file" type="file" accept=".json,application/json"></label>
+<p id="comfy-portrait-workflow-info" class="comfy-help" role="status">Checking for a portrait workflow…</p>
 <div class="comfy-actions"><button type="button" id="comfy-save">Save connection &amp; workflow</button><button type="button" id="comfy-test" class="secondary">Test server</button></div>
 <p id="comfy-status" class="comfy-panel-status" role="status">Save settings before generating.</p>
 </div>
@@ -816,6 +974,11 @@ Enable Author's Note
     <div class="author-note-toggle">
       <label for="story-intimate-scene-detail"><input id="story-intimate-scene-detail" type="checkbox"/>Intimate scene detail</label>
     </div>
+    <details id="story-cast-details">
+      <summary>Cast</summary>
+      <p class="setting-note" id="story-cast-branch-note" hidden>Adding a character creates a separate group chat with this chat’s history.</p>
+      <div class="cast-options" id="story-cast" aria-label="Characters in this story"></div>
+    </details>
     <div class="global-notes-actions"><span id="story-settings-status" role="status"></span><button type="button" id="story-settings-cancel">Cancel</button><button type="submit">Save</button></div>
   </form>
 </div>
@@ -877,6 +1040,16 @@ Enable Author's Note
 <button class="avatar-editor-btn" type="button" id="edit-avatar-recrop-btn">Re-crop current portrait</button>
 </div>
 <p class="avatar-editor-note">Recommended crop: <strong>Portrait 4:5</strong>. The cropper also offers Square 1:1 and Portrait 3:4 if you want a tighter frame.</p>
+<div class="space-y-2">
+  <h4 class="text-sm font-semibold">Scene face reference</h4>
+  <p class="avatar-editor-note">Crop around the face and hair, above the outfit. <code>/sd scene</code> will use this crop for likeness.</p>
+  <div class="creator-portrait-tools">
+    <img class="creator-portrait-preview" id="edit-scene-reference-preview" alt="Scene face reference preview" hidden/>
+    <button class="setting-btn secondary" type="button" id="edit-scene-reference-crop">Crop scene reference</button>
+    <button class="setting-btn secondary" type="button" id="edit-scene-reference-remove" hidden>Remove crop</button>
+  </div>
+  <p class="setting-note" id="edit-scene-reference-status" role="status"></p>
+</div>
 <input accept="image/*" class="hidden" id="edit-avatar-input" type="file"/>
 </div>
 </div>
@@ -889,6 +1062,7 @@ Enable Author's Note
   <div class="greeting-editor-actions">
     <input id="edit-greeting-file" class="hidden" type="file" accept="video/mp4,.mp4">
     <button id="edit-greeting-upload" class="primary" type="button">＋ Upload greeting MP4</button>
+    <button id="edit-greeting-generate" class="setting-btn secondary" type="button">Generate video greeting</button>
     <button id="edit-greeting-remove" class="danger hidden" type="button">Remove greeting</button>
   </div>
   <p class="greeting-editor-help" id="edit-greeting-status" role="status">Checking whether this character has a greeting…</p>
@@ -901,13 +1075,17 @@ Enable Author's Note
 <input class="w-full p-2 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-name" type="text"/>
 </div>
 <div class="space-y-1">
-<label class="text-xs font-bold text-slate-400 uppercase">First Message</label>
-<input class="w-full p-2 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-firstmes" type="text"/>
+<label class="text-xs font-bold text-slate-400 uppercase" for="edit-firstmes">First Message</label>
+<textarea class="w-full p-2 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-firstmes" rows="2"></textarea>
 </div>
 </div>
 <div class="space-y-1 p-4 bg-blue-900/10 border border-blue-500/30 rounded-xl">
-<label class="text-xs font-bold text-blue-400 uppercase">Main Prompt</label>
+<div class="creator-field-head">
+  <label class="text-xs font-bold text-blue-400 uppercase" for="edit-main">Main Prompt</label>
+  <button type="button" class="setting-btn secondary" id="edit-main-draft">Draft Main Prompt</button>
+</div>
 <textarea class="w-full p-2 h-24 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-main"></textarea>
+<p class="setting-note" id="edit-main-status" role="status"></p>
 </div>
 <div class="space-y-1">
 <label class="text-xs font-bold text-green-400 uppercase">Personality Summary</label>
@@ -924,6 +1102,11 @@ Enable Author's Note
 <div class="space-y-1">
 <label class="text-xs font-bold text-yellow-500 uppercase">Dialogue Examples</label>
 <textarea class="w-full p-2 h-24 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-examples"></textarea>
+</div>
+<div class="space-y-1">
+  <label class="text-xs font-bold text-cyan-300 uppercase" for="edit-default-pins">Default pins</label>
+  <p class="setting-note" id="edit-default-pins-help">One fact per line. These pins are used when a new story starts and included in the character JSON export.</p>
+  <textarea class="w-full p-2 h-24 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-default-pins" aria-describedby="edit-default-pins-help"></textarea>
 </div>
 <div class="p-4 bg-orange-900/10 border border-orange-500/30 rounded-xl space-y-3">
 <label class="text-xs font-bold text-orange-400 uppercase block">Character Note (Depth Prompt)</label>
@@ -948,7 +1131,9 @@ Enable Author's Note
 <textarea class="w-full p-2 h-20 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:border-blue-500 text-white" id="edit-post"></textarea>
 </div>
 </div>
-<div class="p-4 border-t border-slate-800 flex justify-end gap-3 bg-slate-900 shadow-inner">
+<div class="p-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-3 bg-slate-900 shadow-inner">
+<button type="button" class="mr-auto px-4 py-2 text-sm font-bold text-red-300 hover:text-red-100" id="delete-char-modal">Delete character</button>
+<button type="button" class="setting-btn secondary" id="export-char-modal">Export JSON</button>
 <button class="px-6 py-2 text-sm font-bold text-slate-400 hover:text-white transition" onclick="closeCharModal()">Cancel</button>
 <button class="px-6 py-2 text-sm font-bold bg-blue-600 hover:bg-blue-500 rounded-lg transition" id="save-char-modal">Save Changes</button>
 </div>
@@ -1002,8 +1187,13 @@ Enable Author's Note
   </div>
 </div>
 <script src="static/providers.js?v=1"></script>
-<script src="static/app.js?v=63z-scene-weather"></script>
-<script src="static/app-voice.js?v=62-voice-sync"></script>
-<script src="static/app-comfy.js?v=63w-scene-appearance"></script>
+<script id="comfy-default-json" type="application/json">{"29": {"inputs": {"filename_prefix": "SillyTavern_Krea2_Identity", "images": ["54", 0]}, "class_type": "SaveImage", "_meta": {"title": "Save Image", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "53": {"inputs": {"seed": "%seed%", "steps": 10, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1, "model": ["79", 0], "positive": ["84", 0], "negative": ["85", 0], "latent_image": ["82", 0]}, "class_type": "KSampler", "_meta": {"title": "KSampler", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "54": {"inputs": {"samples": ["53", 0], "vae": ["57", 0]}, "class_type": "VAEDecode", "_meta": {"title": "VAE Decode", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "55": {"inputs": {"unet_name": "krea2Sickrealism_v40_int8.safetensors", "weight_dtype": "default"}, "class_type": "UNETLoader", "_meta": {"title": "Load Diffusion Model", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "56": {"inputs": {"clip_name": "qwen3vl_4b_fp8_scaled.safetensors", "type": "krea2", "device": "default"}, "class_type": "CLIPLoader", "_meta": {"title": "Load CLIP", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "57": {"inputs": {"vae_name": "qwen_image_vae.safetensors"}, "class_type": "VAELoader", "_meta": {"title": "Load VAE", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "71": {"inputs": {"lora_name": "krea2_identity_edit_v1_2.safetensors", "strength_model": 1, "model": ["55", 0]}, "class_type": "LoraLoaderModelOnly", "_meta": {"title": "Load LoRA", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "73": {"inputs": {"pixels": ["113", 0], "vae": ["57", 0]}, "class_type": "VAEEncode", "_meta": {"title": "VAE Encode", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "79": {"inputs": {"ref_boost": 4, "ref_boost_a": 1, "fit_mode": "fit", "ref_position": "aligned (trained)", "ref_position_a": "aligned (trained)", "model": ["71", 0], "source_latent": ["73", 0], "vae": ["57", 0], "source_image": ["113", 0], "target_latent": ["82", 0]}, "class_type": "Krea2EditModelPatch", "_meta": {"title": "Krea2 Edit (source patch)"}}, "82": {"inputs": {"width": "%width%", "height": "%height%", "batch_size": 1}, "class_type": "EmptySD3LatentImage", "_meta": {"title": "EmptySD3LatentImage", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "84": {"inputs": {"prompt": "%prompt%", "grounding_px": 768, "system_prompt": "", "clip": ["56", 0], "image": ["113", 0]}, "class_type": "Krea2EditGroundedEncode", "_meta": {"title": "Krea2 Edit (grounded encode)"}}, "85": {"inputs": {"prompt": "", "grounding_px": 768, "system_prompt": "", "clip": ["56", 0], "image": ["113", 0]}, "class_type": "Krea2EditGroundedEncode", "_meta": {"title": "negative (leave empty)"}}, "113": {"inputs": {"image": "%char_avatar%"}, "class_type": "ETN_LoadImageBase64", "_meta": {"title": "Load Image (Base64)"}}}</script>
+<script src="static/app-cast.js?v=64-public"></script>
+<script src="static/app.js?v=64-public"></script>
+<script src="static/app-voice.js?v=64-public"></script>
+<script src="static/app-comfy.js?v=64-public"></script>
+<script src="static/app-greeting-generator.js?v=64-public"></script>
+<script src="static/app-creator.js?v=64-public"></script>
+<script src="static/app-expression-generator.js?v=64-public"></script>
 </body>
 </html>

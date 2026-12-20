@@ -359,25 +359,29 @@
         });
     }
 
-    async function play(config, text, { messageId, preview = false, language = '' } = {}) {
+    async function play(config, text, { messageId, preview = false, language = '', segments } = {}) {
         stop();
         const status = preview ? fields.status : byId('voice-playback-status');
-        if (!text) { status.textContent = 'This reply has no dialogue to read. Choose Full reply in Voice to hear the narration.'; return; }
-        const job = { messageId, preview, system: config.provider === 'system', controller: new AbortController() };
+        const parts = (segments || [{config,text}]).filter(segment=>segment.text).flatMap(({config,text})=>{
+            const local=config.provider==='local', system=config.provider==='system';
+            // Keep each CustomVoice passage together for KoboldCpp.
+            const passages=local&&config.model.toLowerCase()==='qwen3-tts'?
+                [text]:chunks(text,local?450:system?220:2600,local?210:undefined);
+            return passages.map(part=>({config,part,local,system}));
+        });
+        if (!parts.length) { status.textContent = 'This reply has no dialogue to read. Choose Full reply in Voice to hear the narration.'; return; }
+        const job = { messageId, preview, system: false, controller: new AbortController() };
         current = job;
         const signal = job.controller.signal;
         const speed = preview ? fields.speed.valueAsNumber : prefs.speed;
         indicate();
         try {
-            if (job.system && (!speech || !window.SpeechSynthesisUtterance)) throw Error('System speech is unavailable in this browser.');
-            const voice = job.system ? speech.getVoices().find(item => item.voiceURI === config.voice) : null;
-            const local = config.provider === 'local';
-            // qwen3-tts is the model ID used for our KoboldCpp setup. Keep a
-            // reply together so CustomVoice can generate it in one pass.
-            const koboldQwen = local && config.model.toLowerCase() === 'qwen3-tts';
-            const parts = koboldQwen ? [text] : chunks(text, local ? 450 : job.system ? 220 : 2600, local ? 210 : undefined);
-            for (const [index, part] of parts.entries()) {
+            for (const [index,{config,part,local,system}] of parts.entries()) {
+                if(signal.aborted)throw signal.reason;
+                job.system=system;
                 if (job.system) {
+                    if(!speech||!window.SpeechSynthesisUtterance)throw Error('System speech is unavailable in this browser.');
+                    const voice=speech.getVoices().find(item=>item.voiceURI===config.voice);
                     const utterance = new SpeechSynthesisUtterance(part);
                     utterance.rate = speed;
                     if (voice) utterance.voice = voice;
@@ -437,7 +441,10 @@
             return;
         }
         try {
-            void play(savedSettings(thread.charId), spokenText(message.text, prefs.mode), { messageId: message.mid, language: storyReplyLanguage(thread) });
+            const segments=Array.isArray(message.castParts)&&message.castParts.length?message.castParts.map(part=>({
+                config:savedSettings(part.charId||thread.charId),text:spokenText(part.text,prefs.mode)
+            })):undefined;
+            void play(savedSettings(thread.charId), spokenText(message.text, prefs.mode), { messageId: message.mid, language: storyReplyLanguage(thread), segments });
         } catch (error) { byId('voice-playback-status').textContent = error.message; }
     }
 
