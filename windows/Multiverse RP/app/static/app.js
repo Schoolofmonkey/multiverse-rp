@@ -1841,7 +1841,6 @@ function scrollToBottom(force=true) {
                     const parts=message.role==='assistant'?importedCastParts(m.castParts,mapping):[];
                     if(parts.length)message.castParts=parts;
                     if(message.role==='assistant'&&typeof m.reasoning==='string'&&m.reasoning.trim())message.reasoning=m.reasoning;
-                    else if(message.role==='assistant'&&m.reasoningUnavailable===true)message.reasoningUnavailable=true;
                     if(rememberableMessage(m))sourceToNewMessage.set(m.mid,message);
                     return message;
                 }).filter(m=>m.role==='media'||m.text);
@@ -2132,7 +2131,7 @@ function scrollToBottom(force=true) {
         function paintChatMessageContent(host,thread,m){
             const parsed=m.role==='assistant'?splitStoryReply(m.text):{text:m.text,reasoning:''};
             const text=parsed.text;
-            const reasoning=m.role==='assistant'&&(m.reasoning||parsed.reasoning);
+            const reasoning=m.role==='assistant'&&((typeof m.reasoning==='string'&&m.reasoning.trim())||parsed.reasoning.trim());
             let thinking=host.querySelector(':scope > .chat-reasoning');
             if(reasoning){
                 if(!thinking){
@@ -2147,21 +2146,11 @@ function scrollToBottom(force=true) {
                 thinking.remove();
                 thinking=null;
             }
-            const missing=m.role==='assistant'&&!reasoning&&(m.reasoningUnavailable||STORY_END.test(m.text));
-            let notice=host.querySelector(':scope > .chat-reasoning-unavailable');
-            if(missing&&!notice){
-                notice=homeMake('small','chat-reasoning-unavailable');
-                notice.textContent='No thinking text available';
-                host.prepend(notice);
-            }else if(!missing&&notice){
-                notice.remove();
-                notice=null;
-            }
             if(m.role==='assistant'&&m.castParts?.length){
                 host.replaceChildren();
                 const castParts=m.castParts.map(part=>({...part,text:cleanReplyEnd(part.text||'')}));
                 renderCastReply(host,{...m,text,castParts});
-                if(thinking||notice)host.prepend(thinking||notice);
+                if(thinking)host.prepend(thinking);
                 return;
             }
             const existing=host.querySelector('.chat-message-line:not(.cast-reply-part) > .message-bubble');
@@ -2187,7 +2176,7 @@ function scrollToBottom(force=true) {
             applyRichText(bubble,text);
             line.append(wrap,bubble);
             host.replaceChildren(line);
-            if(thinking||notice)host.prepend(thinking||notice);
+            if(thinking)host.prepend(thinking);
         }
         function renderChatMessage(win, thread, m, index) {
             if(m.role==='media' && m.media?.source==='gallery'){
@@ -4458,7 +4447,6 @@ function scrollToBottom(force=true) {
                 }
                 const parsed=splitStoryReply(accumulated);
                 const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
-                const reasoningUnavailable=!reasoning&&(/\br1\b/i.test(config.model||'')||STORY_END.test(accumulated));
                 const result=replyContent(parsed.text);
                 if(!result.body.trim()){
                     failedReasoning=reasoningText.trim()||parsed.reasoning;
@@ -4477,8 +4465,7 @@ function scrollToBottom(force=true) {
                     reply.text=result.text;
                     if(reasoning)reply.reasoning=reasoning;
                     else delete reply.reasoning;
-                    if(reasoningUnavailable)reply.reasoningUnavailable=true;
-                    else delete reply.reasoningUnavailable;
+                    delete reply.reasoningUnavailable;
                     if(result.parts?.length)reply.castParts=result.parts;
                     else delete reply.castParts;
                     if(!continuation)delete reply.simState;
@@ -4488,7 +4475,6 @@ function scrollToBottom(force=true) {
                 }else{
                     const message={role:'assistant',text:result.text,mid:genId()};
                     if(reasoning)message.reasoning=reasoning;
-                    if(reasoningUnavailable)message.reasoningUnavailable=true;
                     if(result.parts?.length)message.castParts=result.parts;
                     thread.history.push(message);
                 }
@@ -5382,6 +5368,20 @@ function scrollToBottom(force=true) {
         }
         const RP_REASONING_EFFORTS=new Set(['none','low','high','max']);
         const rpReasoningSelect=document.getElementById('sampling-reasoning-effort');
+        const showThinking=document.getElementById('sampling-show-thinking');
+        const SHOW_THINKING_KEY='multiverse_show_thinking';
+        function applyThinkingVisibility(){
+            document.documentElement.classList.toggle('hide-chat-thinking',!showThinking.checked);
+            if(!showThinking.checked){
+                for(const panel of document.querySelectorAll('details.chat-reasoning[open]'))panel.open=false;
+            }
+        }
+        showThinking.checked=safeGet(localStore,SHOW_THINKING_KEY)!=='false';
+        applyThinkingVisibility();
+        showThinking.addEventListener('change',()=>{
+            safeSet(localStore,SHOW_THINKING_KEY,String(showThinking.checked));
+            applyThinkingVisibility();
+        });
         const rpCachingCheckbox=document.getElementById('sampling-prompt-caching');
         const SAMPLER_STORAGE_KEY='multiverse_sampler_by_model_v1';
         let samplerMap={};try{samplerMap=JSON.parse(safeGet(localStore,SAMPLER_STORAGE_KEY)||'{}')}catch(_){samplerMap={}}
