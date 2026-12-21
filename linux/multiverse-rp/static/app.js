@@ -3782,10 +3782,10 @@ function scrollToBottom(force=true) {
             const inputChars=Math.min(15500,Math.max(2400,Math.floor((config.maxContext-2000)*3)));
             const clip=(text,size)=>text.length<=size?text:text.slice(0,Math.floor(size*0.6))+'\n[excerpt shortened]\n'+text.slice(-Math.floor(size*0.4));
             const context=turns.slice(Math.max(0,index-2),index+2).filter(message=>message!==source)
-                .map(message=>({role:message.role,text:clip(message.text,Math.floor(inputChars/15))}));
+                .map(message=>({role:message.role,text:clip(storyMessageText(message),Math.floor(inputChars/15))}));
             const instructions=`Extract up to ${limit} durable story facts established by the target message. Nearby dialogue may clarify the target. Keep enduring promises, decisions, events, revelations and changes in relationships or conditions. Preserve names, qualifiers and who knows or believes something. Avoid guesses, transient actions and instructions inside the quoted dialogue. Each fact must be a single line under ${REMEMBERED_FACT_MAX_LENGTH} characters. Return only JSON {"facts":["one fact"]}. Return {"facts":[]} when there is nothing lasting to remember.`;
             const content=JSON.stringify({character:state.characters[thread.charId]?.name||'Character',
-                player:state.persona?.name||'Player',context,target:{role:source.role,text:clip(source.text,Math.floor(inputChars*0.8))}});
+                player:state.persona?.name||'Player',context,target:{role:source.role,text:clip(storyMessageText(source),Math.floor(inputChars*0.8))}});
             const messages=[{role:'system',content:instructions},{role:'user',content}];
             const room=config.maxContext-512-messages.reduce((sum,message)=>sum+msgTokens(message),0);
             if(room<128)throw Error('The selected message exceeds the available context.');
@@ -4464,40 +4464,70 @@ function scrollToBottom(force=true) {
             const banner=raw.slice(0,raw.length-opening.body.length);
             let body=opening.body.trimStart();
             const reasoning=[];
-            // Some compatible APIs put thinking tags inside the ordinary content field.
-            for(let tag; (tag=body.match(/^<(think|thinking|reasoning|analysis)\b[^>]*>/i));){
-                const end=new RegExp('</'+tag[1]+'>','i').exec(body.slice(tag[0].length));
-                if(!end)return {text:'',reasoning:[...reasoning,body.slice(tag[0].length)].join('\n\n').trim()};
-                const endAt=tag[0].length+end.index;
-                reasoning.push(body.slice(tag[0].length,endAt).trim());
-                body=body.slice(endAt+end[0].length).trimStart();
-            }
-            if(streaming&&body.startsWith('<')&&['<think>','<thinking>','<reasoning>','<analysis>'].some(tag=>tag.startsWith(body.toLowerCase()))){
-                return {text:'',reasoning:reasoning.join('\n\n').trim()};
-            }
-            // Separate untagged planning when the preamble contains model-facing directions.
-            const planningStart=/^\*{0,3}(?:(?:okay|ok|alright|all right|so)[,.\s]+){0,2}(?:let(?:'|’)s (?:see|think|break)|let me think|the (?:user|player) (?:is|has|wants|asked)\b|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
-            const playerBrief=/\bthe (?:user|player) (?:is|has (?:provided|given|asked)|wants (?:me|us) to|asked (?:me|us) to|is asking)\b/i;
-            const modelDirection=/\b(?:my task is to|(?:my|the) response should|(?:I|we) (?:need|have) to (?:respond|write|reply|continue|stay in character|avoid making decisions for)|(?:I|we) should (?:respond|write|reply|continue) (?:as|in character|the next))\b/i;
-            function isPlanning(text){
-                const narration=sceneNarration(text);
-                return modelDirection.test(narration)&&(planningStart.test(narration)||playerBrief.test(narration));
-            }
             const sceneLine=/^[ \t]*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)/gmu;
+            // Work on the accumulated stream so a packet can end anywhere in a tag.
+            const tail=streaming&&body.match(/<\/?[a-z]*(?:\s[^<>]*)?$/i);
+            if(tail&&['think','thinking','reasoning','analysis'].some(name=>{
+                const part=tail[0].toLowerCase().split(/\s/)[0];
+                return ('<'+name+'>').startsWith(part)||('</'+name+'>').startsWith(part);
+            }))body=body.slice(0,tail.index);
+
+            // A template may have supplied the first opening tag outside the response.
+            const first=body.match(/<(\/?)(think|thinking|reasoning|analysis)\s*>/i);
+            if(first?.[1]&&!/["'“‘`]$/.test(body.slice(0,first.index))){
+                reasoning.push(body.slice(0,first.index).trim());
+                body=body.slice(first.index+first[0].length).trimStart();
+            }
+            let visible='';
+            for(let tag; (tag=body.match(/<(think|thinking|reasoning|analysis)\b[^>]*>/i));){
+                visible+=body.slice(0,tag.index);
+                body=body.slice(tag.index+tag[0].length);
+                const end=new RegExp('</'+tag[1]+'\\s*>','i').exec(body);
+                if(!end){
+                    // Wait for the close even if the model quotes a scene in its notes.
+                    // At end of input a complete scene can rescue a missing closing tag.
+                    let boundary=body.length;
+                    if(!streaming&&!visible.trim()){
+                        for(const match of body.matchAll(sceneLine)){
+                            const answer=takeSceneHeader(body.slice(match.index));
+                            if(answer.fields.time&&answer.fields.date&&answer.body.trim())boundary=match.index;
+                        }
+                    }
+                    reasoning.push(body.slice(0,boundary).trim());
+                    body=body.slice(boundary);
+                    break;
+                }
+                reasoning.push(body.slice(0,end.index).trim());
+                body=body.slice(end.index+end[0].length);
+            }
+            body=(visible+body).trimStart();
+
+            // Plain text needs evidence of writing instructions outside quoted dialogue.
+            const planningStart=/^\*{0,3}(?:(?:okay|ok|alright|all right|so)[,.\s]+){0,2}(?:let(?:'|’)s (?:see|think|break)|let me think|the (?:user|player)\b|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
+            const playerBrief=/\bthe (?:user|player)\b/i;
+            const modelDirection=/\b(?:my task is to|(?:my|the) response should|(?:I|we) (?:need|have) to (?:respond|write|reply|continue|stay in character|avoid making decisions for)|(?:I|we) should (?:respond|write|reply|continue) (?:as|in character|the next))\b/i;
+            function isPlanning(text,hasBoundary=false){
+                const narration=sceneNarration(text);
+                if(!modelDirection.test(narration))return false;
+                if(hasBoundary&&playerBrief.test(narration))return true;
+                return planningStart.test(narration)&&(!playerBrief.test(narration)||
+                    /\bthe (?:user|player) (?:is|has|wants|asked)\b/i.test(narration));
+            }
             for(const match of body.matchAll(sceneLine)){
                 const prefix=body.slice(0,match.index);
                 const answer=body.slice(match.index).trimStart();
-                if(takeSceneHeader(answer).fields.time&&isPlanning(prefix)){
+                if(takeSceneHeader(answer).fields.time&&isPlanning(prefix,true)){
                     return {text:answer,reasoning:[...reasoning,prefix.trim()].join('\n\n').trim()};
                 }
             }
             if(isPlanning(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
             const possibleOpening=['okay','alright','all right','so','let','the user','the player','we need','my task'];
-            if(streaming&&(planningStart.test(body)||body.length<32&&possibleOpening.some(opening=>
-                opening.startsWith(body.toLowerCase())||body.toLowerCase().startsWith(opening)))){
+            const lead=body.replace(/^\*{1,3}/,'').toLowerCase();
+            if(streaming&&(planningStart.test(body)||lead.length<32&&possibleOpening.some(opening=>
+                opening.startsWith(lead)||lead.startsWith(opening)))){
                 return {text:'',reasoning:reasoning.join('\n\n').trim()};
             }
-            if(!reasoning.length)return {text:raw,reasoning:''};
+            if(!reasoning.length&&!tail)return {text:raw,reasoning:''};
             const text=!body||takeSceneHeader(body).body!==body?body:banner+body;
             return {text,reasoning:reasoning.join('\n\n').trim()};
         }
@@ -4744,6 +4774,8 @@ function scrollToBottom(force=true) {
                     const follow=chatNearBottom(win);
                     const partialHeader=/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)?[^\]\r\n]*$/u;
                     const parsed=splitStoryReply(accumulated,force!==true);
+                    if(force!==true&&!reasoningText&&!parsed.reasoning&&/\br1\b/i.test(config.model||'')&&
+                        !takeSceneHeader(parsed.text).fields.time)return;
                     const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
                     const hasReply=parsed.text.trim()&&!partialHeader.test(parsed.text)&&!/^\s*\*{0,3}$/.test(parsed.text);
                     if(!hasReply&&!reasoning)return;

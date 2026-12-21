@@ -1,3 +1,21 @@
+# Multiverse RP v64.4
+
+## Thinking replies
+
+- Multiverse now recognises more untagged planning before a scene header. The reply and the next turn use the scene time that follows the planning. Existing chats benefit when reopened.
+- The collapsed **Thinking** panel handles split tags, multiple blocks and replies that arrive with only a closing tag. When a closing tag is missing, Multiverse checks for a complete dated scene after generation finishes.
+- DeepSeek R1 replies that start with unidentified text may take longer to appear while Multiverse waits for a clear boundary. Your provider, prompt and sampling settings stay the same.
+- Recognised planning stays out of the conversation sent back to the model and out of requests to extract remembered facts.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the frontend fix. For v64.3, copy `index.html` and `static/app.js` from the package’s `multiverse-rp` folder into your web root, then reload the app.
+- **Windows Portable** includes the same fix. Close the server, extract the ZIP into a new folder and copy your current `Data` folder into it before launching.
+- **Windows Desktop** uses the frontend on your server. Update the Linux or Portable server and reload the app. The desktop executable is unchanged.
+- **Source** includes both updated frontends.
+
+---
+
 # Multiverse RP v64.3
 
 ## Thinking model fixes
