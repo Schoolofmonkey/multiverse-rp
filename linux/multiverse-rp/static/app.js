@@ -2246,6 +2246,7 @@ function scrollToBottom(force=true) {
                     const message={role:m.role==='user'||m.is_user===true?'user':'assistant',text:String(m.text??m.content??m.mes??''),mid:genId()};
                     const parts=message.role==='assistant'?importedCastParts(m.castParts,mapping):[];
                     if(parts.length)message.castParts=parts;
+                    if(message.role==='assistant'&&typeof m.reasoning==='string'&&m.reasoning.trim())message.reasoning=m.reasoning;
                     if(rememberableMessage(m))sourceToNewMessage.set(m.mid,message);
                     return message;
                 }).filter(m=>m.role==='media'||m.text);
@@ -2429,8 +2430,8 @@ function scrollToBottom(force=true) {
         }
 
         async function copyMessage(button, message) {
-            const plain = message.text;
-            const html = messageClipboardHtml(message);
+            const plain=storyMessageText(message);
+            const html=messageClipboardHtml({...message,text:plain});
             let copied = false;
             if (navigator.clipboard?.write && window.ClipboardItem) {
                 try {
@@ -2548,14 +2549,32 @@ function scrollToBottom(force=true) {
             return homeMake('div',`message-bubble p-4 rounded-2xl shadow-sm ${isUser ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-none'}`);
         }
         function paintChatMessageContent(host,thread,m){
+            const parsed=m.role==='assistant'?splitStoryReply(m.text):{text:m.text,reasoning:''};
+            const text=parsed.text;
+            const reasoning=m.role==='assistant'&&(m.reasoning||parsed.reasoning);
+            let thinking=host.querySelector(':scope > .chat-reasoning');
+            if(reasoning){
+                if(!thinking){
+                    thinking=homeMake('details','chat-reasoning');
+                    const summary=homeMake('summary');
+                    summary.textContent='Thinking';
+                    thinking.append(summary,homeMake('div','chat-reasoning-text'));
+                    host.prepend(thinking);
+                }
+                thinking.lastElementChild.textContent=reasoning;
+            }else if(thinking){
+                thinking.remove();
+                thinking=null;
+            }
             if(m.role==='assistant'&&m.castParts?.length){
                 host.replaceChildren();
-                renderCastReply(host,m);
+                renderCastReply(host,{...m,text});
+                if(thinking)host.prepend(thinking);
                 return;
             }
             const existing=host.querySelector('.chat-message-line:not(.cast-reply-part) > .message-bubble');
             if(existing){
-                applyRichText(existing,m.text);
+                applyRichText(existing,text);
                 return;
             }
             const isUser=m.role==='user';
@@ -2573,9 +2592,10 @@ function scrollToBottom(force=true) {
             if(!isUser)expressionApplyToImage(img,char,m);
             const bubble=createChatBubble(isUser);
             bubble.dataset.messageId=m.mid||'';
-            applyRichText(bubble,m.text);
+            applyRichText(bubble,text);
             line.append(wrap,bubble);
             host.replaceChildren(line);
+            if(thinking)host.prepend(thinking);
         }
         function renderChatMessage(win, thread, m, index) {
             if(m.role==='media' && m.media?.source==='gallery'){
@@ -2669,7 +2689,7 @@ function scrollToBottom(force=true) {
                 const {body}=takeSceneHeader(message.text);
                 const opening=message.text.slice(0,message.text.length-body.length);
                 replyEditText.value=opening+castPartsText(message.castParts,true);
-            }else replyEditText.value=message.text;
+            }else replyEditText.value=storyMessageText(message);
             replyEdit={thread,message,button,originalText:message.text,initialValue:replyEditText.value};
             replyEditStatus.textContent='';
             replyEditModal.classList.remove('hidden');
@@ -2696,6 +2716,8 @@ function scrollToBottom(force=true) {
             if(text===initialValue)return;
 
             const wasCast=Array.isArray(message.castParts)&&message.castParts.length;
+            const oldReply=splitStoryReply(message.text);
+            if(oldReply.reasoning&&!message.reasoning)message.reasoning=oldReply.reasoning;
             message.text=text;
             if(wasCast){
                 const {body}=takeSceneHeader(text);
@@ -2755,7 +2777,8 @@ function scrollToBottom(force=true) {
                 if(action === 'remember-message') { onRememberMessage(target); return; }
                 if(action === 'voice-play') {
                     const thread=activeThread();
-                    window.multiverseVoice?.readReply(thread,thread?.history.find(message=>message.mid===target.dataset.messageId));
+                    const message=thread?.history.find(message=>message.mid===target.dataset.messageId);
+                    if(message)window.multiverseVoice?.readReply(thread,{...message,text:storyMessageText(message)});
                     return;
                 }
                 if(action === 'delete') {
@@ -3241,7 +3264,7 @@ function scrollToBottom(force=true) {
             return Math.min(MAX_ROLLING_SUMMARY_INPUT,Math.floor((config.maxContext-MEMORY_REQUEST_CONTEXT_RESERVE)*0.6));
         }
         function memoryExchangeText(batch){
-            return batch.map(message=>message.role.toUpperCase()+': '+message.text).join('\n\n');
+            return batch.map(message=>message.role.toUpperCase()+': '+storyMessageText(message)).join('\n\n');
         }
         function summaryHitOutputLimit(choice){
             const limitReasons=['length','max_tokens','max_output_tokens'];
@@ -4129,7 +4152,7 @@ function scrollToBottom(force=true) {
             const dialogue=thread.history.filter(m=>(m.role==='user'||m.role==='assistant')&&typeof m.text==='string');
             // This is a retrieval window; it does not change the actual chat context window.
             const recent=dialogue.slice(-32);
-            const scan=recent.map(m=>m.text).join('\n')+'\n'+String(lastText||'');
+            const scan=recent.map(storyMessageText).join('\n')+'\n'+String(lastText||'');
             const memory=relevantMemoryForLore(thread,scan);
             diag.scanMessages=recent.length;diag.usedMemory=!!memory;
             const entries=book.entries;
@@ -4305,7 +4328,8 @@ function scrollToBottom(force=true) {
             let available=maxInput-baseTokens;
             if(available<100)throw Error('Character card and notes exceed context budget.');
             const chatTurns=thread.history.filter(m=>m.role==='user'||m.role==='assistant');
-            const dialogueCosts=chatTurns.map(message=>msgTokens({content:message.text}));
+            const dialogueText=chatTurns.map(storyMessageText);
+            const dialogueCosts=dialogueText.map(content=>msgTokens({content}));
             const newestCost=dialogueCosts.at(-1)||0;
             if(newestCost>available)throw Error('Newest message exceeds context budget.');
             // Reserve the recent conversation BEFORE using spare budget for lore.
@@ -4347,7 +4371,7 @@ function scrollToBottom(force=true) {
             if(chatTurns.length&&start===chatTurns.length)throw Error('Newest message exceeds context budget.');
             const included=chatTurns.slice(start);
             const includedIds=new Set(included.map(message=>message.mid));
-            const recent=included.map(message=>({role:message.role,content:message.text}));
+            const recent=included.map((message,index)=>({role:message.role,content:dialogueText[start+index]}));
             const omittedDialogueIds=new Set(chatTurns.slice(0,start).map(message=>message.mid));
             if(memoryNote)messages.push(memoryNote);
             // Keep the longer NanoGPT dialogue prefix reusable as keyword matches change.
@@ -4380,7 +4404,7 @@ function scrollToBottom(force=true) {
             const thread=activeThread();if(!thread)return;
             const btn=document.getElementById('auto-mem-btn');btn.disabled=true;btn.textContent='Extracting…';
             try {
-                const excerpt=thread.history.filter(m=>m.role==='user'||m.role==='assistant').slice(-15).map(m=>`${m.role}: ${m.text}`).join('\n');
+                const excerpt=thread.history.filter(m=>m.role==='user'||m.role==='assistant').slice(-15).map(m=>`${m.role}: ${storyMessageText(m)}`).join('\n');
                 const response=await postChat([{role:'system',content:'Extract only established long-term facts relevant to story continuity as a flat JSON object of short key/value strings. Never invent facts. If none, return {}. No markdown.'},{role:'user',content:excerpt}],false,500);
                 const data=await response.json();const raw=String(data.choices?.[0]?.message?.content||'{}');
                 const candidate=raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1);
@@ -4435,6 +4459,48 @@ function scrollToBottom(force=true) {
             if(fields.time&&!Number.isFinite(sceneClockWindow(fields.time)[0]))delete fields.time;
             return {fields,body:text.slice(match[0].length).trimStart()};
         }
+        function splitStoryReply(raw,streaming=false){
+            const opening=takeSceneHeader(raw);
+            const banner=raw.slice(0,raw.length-opening.body.length);
+            let body=opening.body.trimStart();
+            const reasoning=[];
+            // Some compatible APIs put thinking tags inside the ordinary content field.
+            for(let tag; (tag=body.match(/^<(think|thinking|reasoning|analysis)\b[^>]*>/i));){
+                const end=new RegExp('</'+tag[1]+'>','i').exec(body.slice(tag[0].length));
+                if(!end)return {text:'',reasoning:[...reasoning,body.slice(tag[0].length)].join('\n\n').trim()};
+                const endAt=tag[0].length+end.index;
+                reasoning.push(body.slice(tag[0].length,endAt).trim());
+                body=body.slice(endAt+end[0].length).trimStart();
+            }
+            if(streaming&&body.startsWith('<')&&['<think>','<thinking>','<reasoning>','<analysis>'].some(tag=>tag.startsWith(body.toLowerCase()))){
+                return {text:'',reasoning:reasoning.join('\n\n').trim()};
+            }
+            // Untagged planning is separated only when the prefix contains model-facing language.
+            const planningStart=/^\*{0,3}(?:(?:okay|ok|alright)[,.\s]+)?(?:let(?:'|’)s (?:see|think|break)|let me think|the user (?:has|wants|asked|is asking)|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
+            if(planningStart.test(body)){
+                const planningEvidence=/\b(?:the user (?:has (?:provided|given|asked)|wants (?:me|us) to|asked (?:me|us) to|is asking)|my task is to|my response should|I need to (?:respond|write|stay in character|avoid making decisions for))\b/i;
+                const sceneLine=/^[ \t]*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)/gmu;
+                for(const match of body.matchAll(sceneLine)){
+                    const prefix=body.slice(0,match.index);
+                    const answer=body.slice(match.index).trimStart();
+                    if(planningEvidence.test(prefix)&&takeSceneHeader(answer).fields.time){
+                        return {text:answer,reasoning:[...reasoning,prefix.trim()].join('\n\n').trim()};
+                    }
+                }
+                if(planningEvidence.test(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
+                if(streaming&&body.length<160)return {text:'',reasoning:reasoning.join('\n\n').trim()};
+            }
+            if(streaming&&body.length<32&&/^(?:okay|ok|alright|let|the user|we need|my task)\b/i.test(body))return {text:'',reasoning:''};
+            if(!reasoning.length)return {text:raw,reasoning:''};
+            const text=!body||takeSceneHeader(body).body!==body?body:banner+body;
+            return {text,reasoning:reasoning.join('\n\n').trim()};
+        }
+        function storyMessageText(message){
+            return message.role==='assistant'?splitStoryReply(message.text).text:message.text;
+        }
+        function completionReasoning(message){
+            return completionContent(message?.reasoning_content||message?.reasoning);
+        }
         function sceneNarration(text){
             return text.replace(/"[^"\n]*"|“[^”\n]*”/g,'');
         }
@@ -4468,7 +4534,7 @@ function scrollToBottom(force=true) {
             for(let i=history.length-1;i>=0&&SCENE_FIELDS.some(field=>!scene[field]);i--){
                 const message=history[i];
                 if((message.role!=='assistant'&&message.role!=='user')||typeof message.text!=='string')continue;
-                const {fields,body}=takeSceneHeader(message.text);
+                const {fields,body}=takeSceneHeader(storyMessageText(message));
                 for(const field of SCENE_FIELDS)scene[field]??=fields[field];
                 if(!scene.location){
                     const location=narratedSceneLocation(body,i===0?openingScenario:'');
@@ -4585,7 +4651,9 @@ function scrollToBottom(force=true) {
             // Save a new user turn even if prompt construction fails. Edits to an existing reply
             // are committed only after the model produces a replacement or continuation.
             const pendingSave=reply?null:saveState();
-            const originalText=reply?.text||'';
+            const original=splitStoryReply(reply?.text||'');
+            const originalText=original.text;
+            const originalReasoning=continuation?(reply.reasoning||original.reasoning):'';
             const cast=storyCast(thread);
             const pendingUser=reply?null:thread.history.at(-1);
             let content,group;
@@ -4618,7 +4686,7 @@ function scrollToBottom(force=true) {
                         win.append(group);
                     }
                     if(content){
-                        const pending=continuation?{...reply,text:originalText+' …'}:
+                        const pending=continuation?{...reply,text:originalText+' …',reasoning:originalReasoning}:
                             {role:'assistant',text:'…',castParts:cast.length>1?[{text:'…'}]:undefined};
                         paintChatMessageContent(content,thread,pending);
                         scrollToBottom();
@@ -4633,21 +4701,21 @@ function scrollToBottom(force=true) {
                 const response=await postChat(request.messages,doStream,state.maxTokens,undefined,{roleplay:true});
                 if(doStream && !response.body)throw Error('API did not provide a stream');
                 const reader=doStream?response.body.getReader():null,decoder=new TextDecoder();
-                let buffer='',accumulated='',sawDone=false,finishReason=null,streamError=null;
+                let buffer='',accumulated='',reasoningText='',sawDone=false,finishReason=null,streamError=null;
                 // Render at most once per animation frame. Previously every token tore down and rebuilt the
                 // whole bubble from the full text (O(n^2) over a reply). Text is never dropped: deltas
                 // accumulate immediately and flushStreamRender() paints the latest text.
                 let renderQueued=false;
-                function replyContent(){
+                function replyContent(text){
                     if(!continuation){
-                        const result=sceneReplyText(accumulated,previousScene,timeCue);
+                        const result=sceneReplyText(text,previousScene,timeCue);
                         if(cast.length<2||!result.body.trim())return result;
                         const parts=readCastParts(result.body,cast);
                         if(!parts.length)return {...result,parts:[{text:result.body}]};
                         const body=castPartsText(parts);
                         return {text:result.text.slice(0,-result.body.length)+body,body,parts};
                     }
-                    const body=stripSceneHeaders(accumulated);
+                    const body=stripSceneHeaders(text);
                     const parts=cast.length>1?readCastParts(body,cast):[];
                     const joined=castContinuation(parts,body,reply.castParts);
                     if(joined.length){
@@ -4666,9 +4734,12 @@ function scrollToBottom(force=true) {
                     if(!streamPainting||!content?.isConnected||activeThread()!==thread)return;
                     const follow=chatNearBottom(win);
                     const partialHeader=/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)?[^\]\r\n]*$/u;
-                    if(force!==true&&(partialHeader.test(accumulated)||/^\s*\*{0,3}$/.test(accumulated)))return;
-                    const result=replyContent();
-                    paintChatMessageContent(content,thread,{role:'assistant',text:result.text,castParts:result.parts});
+                    const parsed=splitStoryReply(accumulated,force!==true);
+                    const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
+                    const hasReply=parsed.text.trim()&&!partialHeader.test(parsed.text)&&!/^\s*\*{0,3}$/.test(parsed.text);
+                    if(!hasReply&&!reasoning)return;
+                    const result=hasReply||continuation?replyContent(parsed.text):{text:'…',parts:cast.length>1?[{text:'…'}]:undefined};
+                    paintChatMessageContent(content,thread,{role:'assistant',text:result.text,reasoning,castParts:result.parts});
                     if(follow)scrollToBottom();
                 }
                 function scheduleStreamRender(){
@@ -4689,9 +4760,12 @@ function scrollToBottom(force=true) {
                     try{const chunk=JSON.parse(payload);if(chunk.usage)lastUsage=chunk.usage;
                         const reason=chunk.choices?.[0]?.finish_reason;
                         if(typeof reason==='string'&&reason)finishReason=reason;
-                        const delta=chunk.choices?.[0]?.delta?.content ?? chunk.choices?.[0]?.message?.content ?? '';
-                        const output=completionContent(delta);
-                        if(output){accumulated+=output;scheduleStreamRender();}
+                        const choice=chunk.choices?.[0];
+                        const output=completionContent(choice?.delta?.content??choice?.message?.content);
+                        const thinking=completionReasoning(choice?.delta)||completionReasoning(choice?.message);
+                        accumulated+=output;
+                        reasoningText+=thinking;
+                        if(output||thinking)scheduleStreamRender();
                         if(chunk.error)throw Error(JSON.stringify(chunk.error));
                     }catch(e){if(e instanceof SyntaxError) return;throw e;}
                 }
@@ -4711,18 +4785,24 @@ function scrollToBottom(force=true) {
                         if(buffer.trim())consumeLine(buffer.trim());
                     }catch(error){
                         reader.cancel().catch(()=>{});
-                        if(!accumulated.trim()||regenerate)throw error;
+                        if(!splitStoryReply(accumulated).text.trim()||regenerate)throw error;
                         streamError=error;
                     }finally{reader.releaseLock();}
                     flushStreamRender(true);
                 } else {
                     const packet=await response.json();lastUsage=packet.usage||null;
-                    accumulated=completionContent(packet.choices?.[0]?.message?.content);
+                    const message=packet.choices?.[0]?.message;
+                    accumulated=completionContent(message?.content);
+                    reasoningText=completionReasoning(message);
                     finishReason=packet.choices?.[0]?.finish_reason||null;
                     flushStreamRender(true);
                 }
-                const result=replyContent();
-                if(!result.body.trim())throw Error('Model returned no reply text.');
+                const parsed=splitStoryReply(accumulated);
+                const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
+                const result=replyContent(parsed.text);
+                if(!result.body.trim())throw Error(finishReason==='length'?
+                    'The model reached the output limit before writing a story reply. Increase the response limit under Sampling or lower reasoning effort':
+                    'The model returned no story reply');
                 const missingEnd=doStream&&!sawDone&&!finishReason;
                 if(regenerate&&missingEnd&&usesNanoGPT())throw Error('The stream ended before the replacement reply finished');
                 const streamWarning=finishReason==='length'?'Reply reached its output limit. Use Continue to finish it.':
@@ -4732,14 +4812,17 @@ function scrollToBottom(force=true) {
                 if(!state.threads.includes(thread))return;
                 if(reply){
                     reply.text=result.text;
+                    if(reasoning)reply.reasoning=reasoning;
+                    else delete reply.reasoning;
                     if(result.parts?.length)reply.castParts=result.parts;
                     else delete reply.castParts;
                     if(!continuation)delete reply.simState;
                     thread.updatedAt=replyActivityAt;
-                    if(reply.text!==originalText)flagRememberedFacts(thread,[reply]);
+                    if(reply.text!==originalText||original.reasoning)flagRememberedFacts(thread,[reply]);
                     invalidateRollingMemory(thread,reply.mid);
                 }else{
                     const message={role:'assistant',text:result.text,mid:genId()};
+                    if(reasoning)message.reasoning=reasoning;
                     if(result.parts?.length)message.castParts=result.parts;
                     thread.history.push(message);
                 }
@@ -4808,6 +4891,8 @@ function scrollToBottom(force=true) {
                     if(idx<0||!old||groups.length!==thread.history.length)return displayChat({preserveScroll:true});
                     const stage=document.createElement('div');
                     renderChatMessage(stage,thread,reply,idx);
+                    const thinking=stage.querySelector('.chat-reasoning');
+                    if(thinking)thinking.open=old.querySelector('.chat-reasoning')?.open===true;
                     old.replaceWith(stage.firstElementChild);
                 }else{
                     if(!streamGroup||streamGroup.parentElement!==win)return displayChat({preserveScroll:true});
@@ -4816,6 +4901,8 @@ function scrollToBottom(force=true) {
                     if(groups.length!==thread.history.length||groups[groups.length-1]!==streamGroup)return displayChat({preserveScroll:true});
                     const last=thread.history.length-1,stage=document.createElement('div');
                     renderChatMessage(stage,thread,thread.history[last],last);
+                    const thinking=stage.querySelector('.chat-reasoning');
+                    if(thinking)thinking.open=streamGroup.querySelector('.chat-reasoning')?.open===true;
                     streamGroup.replaceWith(stage.firstElementChild);
                 }
                 if(follow)scrollToBottom();

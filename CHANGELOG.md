@@ -1,3 +1,20 @@
+# Multiverse RP v64.2
+
+## Thinking model replies
+
+- Replies with model reasoning now have a collapsed **Thinking** section. Open it to read the model’s planning while keeping the story bubble focused on the final reply.
+- Multiverse separates reasoning sent in its own API field or wrapped in thinking tags. It also recognizes untagged planning followed by a scene header, as seen with some DeepSeek R1 Distill routes. Recognized planning in older replies appears in the same section.
+- The final reply supplies the scene timestamp, speaker bubbles, and text for future chat turns. New reasoning is saved separately and travels with the story in JSON exports. If the model reaches the output limit before writing a reply, Multiverse reports the problem and keeps the existing conversation.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the updated frontend. On an existing v64.1 installation, copy `index.html` and `static/app.js` from the package’s `multiverse-rp` folder into the web root, then reload the app.
+- **Windows Portable** includes the updated frontend. Close the old server, extract the new ZIP to a fresh folder, and copy your existing `Data` folder into it before launching.
+- **Windows Desktop** connects to the updated Linux or Portable server and uses its frontend. If you already have the app, reload after updating the server it connects to.
+- **Source** includes the updated frontend for both platforms.
+
+---
+
 # Multiverse RP v64.1
 
 ## Fixes
