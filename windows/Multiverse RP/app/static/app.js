@@ -4053,22 +4053,28 @@ function scrollToBottom(force=true) {
             if(streaming&&body.startsWith('<')&&['<think>','<thinking>','<reasoning>','<analysis>'].some(tag=>tag.startsWith(body.toLowerCase()))){
                 return {text:'',reasoning:reasoning.join('\n\n').trim()};
             }
-            // Untagged planning is separated only when the prefix contains model-facing language.
-            const planningStart=/^\*{0,3}(?:(?:okay|ok|alright)[,.\s]+)?(?:let(?:'|’)s (?:see|think|break)|let me think|the user (?:has|wants|asked|is asking)|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
-            if(planningStart.test(body)){
-                const planningEvidence=/\b(?:the user (?:has (?:provided|given|asked)|wants (?:me|us) to|asked (?:me|us) to|is asking)|my task is to|my response should|I need to (?:respond|write|stay in character|avoid making decisions for))\b/i;
-                const sceneLine=/^[ \t]*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)/gmu;
-                for(const match of body.matchAll(sceneLine)){
-                    const prefix=body.slice(0,match.index);
-                    const answer=body.slice(match.index).trimStart();
-                    if(planningEvidence.test(prefix)&&takeSceneHeader(answer).fields.time){
-                        return {text:answer,reasoning:[...reasoning,prefix.trim()].join('\n\n').trim()};
-                    }
-                }
-                if(planningEvidence.test(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
-                if(streaming&&body.length<160)return {text:'',reasoning:reasoning.join('\n\n').trim()};
+            // Separate untagged planning when the preamble contains model-facing directions.
+            const planningStart=/^\*{0,3}(?:(?:okay|ok|alright|all right|so)[,.\s]+){0,2}(?:let(?:'|’)s (?:see|think|break)|let me think|the (?:user|player) (?:is|has|wants|asked)\b|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
+            const playerBrief=/\bthe (?:user|player) (?:is|has (?:provided|given|asked)|wants (?:me|us) to|asked (?:me|us) to|is asking)\b/i;
+            const modelDirection=/\b(?:my task is to|(?:my|the) response should|(?:I|we) (?:need|have) to (?:respond|write|reply|continue|stay in character|avoid making decisions for)|(?:I|we) should (?:respond|write|reply|continue) (?:as|in character|the next))\b/i;
+            function isPlanning(text){
+                const narration=sceneNarration(text);
+                return modelDirection.test(narration)&&(planningStart.test(narration)||playerBrief.test(narration));
             }
-            if(streaming&&body.length<32&&/^(?:okay|ok|alright|let|the user|we need|my task)\b/i.test(body))return {text:'',reasoning:''};
+            const sceneLine=/^[ \t]*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)/gmu;
+            for(const match of body.matchAll(sceneLine)){
+                const prefix=body.slice(0,match.index);
+                const answer=body.slice(match.index).trimStart();
+                if(takeSceneHeader(answer).fields.time&&isPlanning(prefix)){
+                    return {text:answer,reasoning:[...reasoning,prefix.trim()].join('\n\n').trim()};
+                }
+            }
+            if(isPlanning(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
+            const possibleOpening=['okay','alright','all right','so','let','the user','the player','we need','my task'];
+            if(streaming&&(planningStart.test(body)||body.length<32&&possibleOpening.some(opening=>
+                opening.startsWith(body.toLowerCase())||body.toLowerCase().startsWith(opening)))){
+                return {text:'',reasoning:reasoning.join('\n\n').trim()};
+            }
             if(!reasoning.length)return {text:raw,reasoning:''};
             const text=!body||takeSceneHeader(body).body!==body?body:banner+body;
             return {text,reasoning:reasoning.join('\n\n').trim()};
@@ -4077,7 +4083,10 @@ function scrollToBottom(force=true) {
             return message.role==='assistant'?splitStoryReply(message.text).text:message.text;
         }
         function completionReasoning(message){
-            return completionContent(message?.reasoning_content||message?.reasoning);
+            const direct=completionContent(message?.reasoning_content)||completionContent(message?.reasoning);
+            if(direct||!Array.isArray(message?.reasoning_details))return direct;
+            return message.reasoning_details.map(part=>part?.type==='reasoning.text'?part.text:
+                part?.type==='reasoning.summary'?part.summary:'').filter(value=>typeof value==='string').join('');
         }
         function sceneNarration(text){
             return text.replace(/"[^"\n]*"|“[^”\n]*”/g,'');
@@ -4235,7 +4244,7 @@ function scrollToBottom(force=true) {
             const cast=storyCast(thread);
             const pendingUser=reply?null:thread.history.at(-1);
             let content,group;
-            let completed=false;
+            let completed=false,failedReasoning='';
             let streamPainting=true; // set false on finish/error so a queued animation frame can't repaint over the final state
             try{
                 const promptThread=regenerate?{...thread,history:thread.history.slice(0,-1)}:thread;
@@ -4378,9 +4387,12 @@ function scrollToBottom(force=true) {
                 const parsed=splitStoryReply(accumulated);
                 const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
                 const result=replyContent(parsed.text);
-                if(!result.body.trim())throw Error(finishReason==='length'?
-                    'The model reached the output limit before writing a story reply. Increase the response limit under Sampling or lower reasoning effort':
-                    'The model returned no story reply');
+                if(!result.body.trim()){
+                    failedReasoning=reasoningText.trim()||parsed.reasoning;
+                    throw Error(finishReason==='length'?
+                        'The model reached the output limit before writing a story reply. Increase the response limit under Sampling or lower reasoning effort':
+                        'The model returned no story reply');
+                }
                 const missingEnd=doStream&&!sawDone&&!finishReason;
                 if(regenerate&&missingEnd&&usesNanoGPT())throw Error('The stream ended before the replacement reply finished');
                 const streamWarning=finishReason==='length'?'Reply reached its output limit. Use Continue to finish it.':
@@ -4434,7 +4446,7 @@ function scrollToBottom(force=true) {
                         alert((regenerate?'Regeneration':'Continue')+' failed: '+e.message+'. The original reply was kept.');
                     }else if(group?.parentElement===win){
                         const failure='Request failed: '+e.message+' (your message is in this story).';
-                        paintChatMessageContent(content,thread,{role:'assistant',text:failure,castParts:cast.length>1?[{text:failure}]:undefined});
+                        paintChatMessageContent(content,thread,{role:'assistant',text:failure,reasoning:failedReasoning,castParts:cast.length>1?[{text:failure}]:undefined});
                         if(pendingUser?.role==='user'){
                             const retry=document.createElement('button');
                             retry.type='button';retry.className='setting-btn secondary';retry.textContent='Retry reply';

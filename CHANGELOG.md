@@ -1,3 +1,19 @@
+# Multiverse RP v64.3
+
+## Thinking model fixes
+
+- Recognizes more types of untagged model planning, including replies that describe the player at the start and print the scene header after the planning. Existing replies display recognized planning under **Thinking**, using the final reply’s timestamp for the scene.
+- Reads text from structured reasoning details when the provider sends them in place of its usual reasoning field. When a new generation produces reasoning without a final reply, the error card still lets you open that reasoning before retrying.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the updated frontend. From v64.2, copy `index.html` and `static/app.js` from the package’s `multiverse-rp` folder into the web root, then reload the app.
+- **Windows Portable** includes the updated frontend. Close the old server, extract the new ZIP to a fresh folder, and copy your existing `Data` folder into it before launching.
+- **Windows Desktop** loads the frontend from the server it connects to. Reload the app after updating your Linux or Portable server.
+- **Source** includes both frontend updates.
+
+---
+
 # Multiverse RP v64.2
 
 ## Thinking model replies
