@@ -4460,17 +4460,40 @@ function scrollToBottom(force=true) {
             if(fields.time&&!Number.isFinite(sceneClockWindow(fields.time)[0]))delete fields.time;
             return {fields,body:text.slice(match[0].length).trimStart()};
         }
-        // Only remove a model delimiter at the end. Keep literal examples in dialogue.
-        const STORY_END=/(?:<[｜|]end[▁_]of[▁_]sentence[｜|]>\s*)+(\*{0,3})\s*$/u;
+        // A provider can keep generating after the assistant's end token.
+        // Stop at the first turn boundary, even if another answer follows it.
+        const SCENE_PROMPT_START='[SCENE HEADER] Start with scene values in this format';
+        const ROLE_MARKERS=['<|end_of_sentence|>','<|user|>','<|assistant|>','<|system|>'];
         function cleanReplyEnd(text,streaming=false){
-            if(!text.includes('<'))return text;
-            if(streaming){
-                const pos=text.lastIndexOf('<');
-                const tail=text.slice(pos).replaceAll('｜','|').replaceAll('▁','_');
-                if('<|end_of_sentence|>'.startsWith(tail))text=text.slice(0,pos);
+            if(text.includes('<')){
+                text=text.replace(/^\s*<[｜|]assistant[｜|]>\s*/iu,'');
+                // Skip quoted dialogue and inline code that mention a literal marker.
+                const tokens=/"[^"\n]*"|“[^”\n]*”|`[^`\n]*`|<[｜|](?:end[▁_]of[▁_]sentence|user|assistant|system)[｜|]>/giu;
+                for(const token of text.matchAll(tokens)){
+                    if(token[0][0]!=='<')continue;
+                    const suffix=text.slice(token.index+token[0].length);
+                    text=text.slice(0,token.index).trimEnd()+(/^\*{1,3}\s*$/.test(suffix)?suffix.trim():'');
+                    break;
+                }
+                if(streaming){
+                    const pos=text.lastIndexOf('<');
+                    if(pos>=0){
+                        const tail=text.slice(pos).replaceAll('｜','|').replaceAll('▁','_').toLowerCase();
+                        if(ROLE_MARKERS.some(marker=>marker.startsWith(tail)))text=text.slice(0,pos).trimEnd();
+                    }
+                }
             }
-            const end=STORY_END.exec(text);
-            return end?text.slice(0,end.index).trimEnd()+end[1]:text;
+            // Some responses also echo the app's exact scene reminder without a role token.
+            const prompt=text.indexOf(SCENE_PROMPT_START);
+            if(prompt>=0&&!text.slice(text.lastIndexOf('\n',prompt)+1,prompt).trim()){
+                return text.slice(0,prompt).trimEnd();
+            }
+            if(streaming){
+                const line=text.lastIndexOf('\n')+1;
+                const tail=text.slice(line).trimStart();
+                if(tail&&SCENE_PROMPT_START.startsWith(tail))return text.slice(0,line).trimEnd();
+            }
+            return text;
         }
         function splitStoryReply(raw,streaming=false){
             raw=cleanReplyEnd(raw,streaming);
@@ -4530,15 +4553,29 @@ function scrollToBottom(force=true) {
                 return planningStart.test(narration)&&(!playerBrief.test(narration)||
                     /\bthe (?:user|player) (?:is|has|wants|asked)\b/i.test(narration));
             }
+            // Require a second valid header before moving a metadata recap into Thinking.
+            const recapClock=/^\*{0,3}(?:it['’]s|it is|the (?:current )?time is)\s+\d{1,2}:\d{2}\b/i;
+            function sceneRecap(prefix){
+                return recapClock.test(prefix)&&!/[“"]/.test(prefix)&&
+                    /\b(?:the scene is set|the weather is (?:not specified|unspecified))\b/i.test(prefix);
+            }
             for(const match of body.matchAll(sceneLine)){
                 const prefix=body.slice(0,match.index);
                 const answer=body.slice(match.index).trimStart();
-                if(takeSceneHeader(answer).fields.time&&isPlanning(prefix,true)){
+                const header=takeSceneHeader(answer);
+                if(!header.fields.time)continue;
+                if(isPlanning(prefix,true)||sceneRecap(prefix)){
                     return {text:answer,reasoning:[...reasoning,prefix.trim()].join('\n\n').trim()};
                 }
+                // A timestamp by itself after a complete reply isn't another scene.
+                if(!streaming&&header.fields.date&&!header.body&&prefix.trim()){
+                    body=prefix.trimEnd();
+                    return {text:banner+body,reasoning:reasoning.join('\n\n').trim()};
+                }
             }
+            if(streaming&&recapClock.test(body))return {text:'',reasoning:reasoning.join('\n\n').trim()};
             if(isPlanning(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
-            const possibleOpening=['okay','alright','all right','so','let','the user','the player','we need','my task'];
+            const possibleOpening=["it's",'it’s','it is','the current time','the time','okay','alright','all right','so','let','the user','the player','we need','my task'];
             const lead=body.replace(/^\*{1,3}/,'').toLowerCase();
             if(streaming&&(planningStart.test(body)||lead.length<32&&possibleOpening.some(opening=>
                 opening.startsWith(lead)||lead.startsWith(opening)))){
@@ -6093,7 +6130,7 @@ function semanticRecallQuery(thread,text,{continuation=false,replacedMid}={}){
     }
     if(!recent.length)return lowSignalRecallText(latest)?'':latest.slice(0,2400);
     const perTurn=recent.length===1?1560:780;
-    return recent.map(turn=>`${turn.role==='user'?'Player':'Character'}: ${turn.text.trim().slice(-perTurn)}`).join('\n');
+    return recent.map(turn=>`${turn.role==='user'?'Player':'Character'}: ${storyMessageText(turn).trim().slice(-perTurn)}`).join('\n');
 }
 async function recallOldMessages(thread,text,excluded){
     if(!vectorEnabled||!vectorBudget||!thread||!text||thread.history.length<18){

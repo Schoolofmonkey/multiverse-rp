@@ -7,6 +7,7 @@
 - DeepSeek R1 replies that start with unidentified text may take longer to appear while Multiverse waits for a clear boundary. Your provider, prompt and sampling settings stay the same.
 - Recognised planning stays out of the conversation sent back to the model and out of requests to extract remembered facts.
 - DeepSeek end markers are removed from story replies, including saved turns and markers that arrive across multiple streaming updates.
+- When a model continues past the end marker, Multiverse keeps the first reply and discards the extra generated turns. It also recognises echoed scene instructions, moves introductory scene recaps before a repeated header into **Thinking**, and removes stray timestamps at the end of a reply.
 - **Sampling → Show thinking** controls the collapsed panel for all chats on this device. The panel appears only when a reply includes readable thinking text. Multiverse also recognises additional structured thinking blocks.
 
 ## Downloads and upgrades
