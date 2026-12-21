@@ -254,12 +254,12 @@ def handle(handler, method, root, settings_path):
                 if duration not in _GREETING_FRAMES:raise ValueError('Choose a greeting duration of 5, 10, or 15 seconds.')
                 args['duration']=duration
             args['prompt']=prompt.strip()
-            if len(_JOBS)>500:
-                with _LOCK:
+            job_id=uuid.uuid4().hex
+            with _LOCK:
+                if len(_JOBS)>500:
                     for ident in list(_JOBS)[:250]:
                         if _JOBS[ident]['status'] in ('complete','error'):_JOBS.pop(ident,None)
-            job_id=uuid.uuid4().hex
-            with _LOCK:_JOBS[job_id]={'status':'queued','character':folder.name if folder else ''}
+                _JOBS[job_id]={'status':'queued','character':folder.name if folder else ''}
             threading.Thread(target=_worker,args=(job_id,{'url':cfg['url'],'workflow':workflow},args,folder),daemon=True).start()
             return handler.as_json(202,{'jobId':job_id,'status':'queued'})
         if method=='GET' and pathname.startswith('/api/imagegen/jobs/'):

@@ -8,6 +8,7 @@ system files deliberately requires sudo; the web API can only stage an archive.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import hmac
 import json
@@ -23,9 +24,11 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import unquote, urlsplit
 import zipfile
 from contextlib import nullcontext
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
 FORMAT = 'multiverse-rp-full-backup-v1'
@@ -34,12 +37,12 @@ DEFAULT_PRIVATE = Path('/var/lib/multiverse-rp')
 DEFAULT_UNIT = Path('/etc/systemd/system/multiverse-gallery.service')
 RELEASE_ROOT = Path(__file__).resolve().parent
 RELEASE_FILES = (
-    'index.html', 'static/app.css', 'static/app.js', 'static/app-comfy.js', 'static/tailwind-lite.css',
-    'static/app-voice.js', 'static/studio-controls.css',
+    'index.html',
     'multiverse_gallery_server.py', 'multiverse_full_backup.py', 'multiverse_vector_memory.py',
     'multiverse_comfy_bridge.py', 'multiverse_backgrounds.py',
     'restore-multiverse.sh', 'setup-semantic-recall.sh', 'multiverse-gallery.service',
 )
+SITE_CONFIG = 'static/site-config.js'
 BACKUP_KEY_NAME = 'backup_access_key'
 BACKUP_KEY_PATTERN = re.compile(r'[A-Za-z0-9_-]{32,128}')
 MAX_BROWSER_PREFERENCES = 256 * 1024
@@ -49,6 +52,53 @@ EXCLUDED_ANY = {'__pycache__', '.git'}
 MAX_FILES = 200000
 MAX_TOTAL_UNCOMPRESSED = 100 * 1024 ** 3  # safety against unintended gigantic/malicious restores
 CHUNK = 1024 * 1024
+
+
+class _FrontendAssets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.files = set()
+
+    def handle_starttag(self, tag, attrs):
+        attribute = {'script': 'src', 'link': 'href', 'img': 'src'}.get(tag)
+        if attribute is None:
+            return
+        url = urlsplit(dict(attrs).get(attribute) or '')
+        if url.scheme or url.netloc:
+            return
+        path = PurePosixPath(unquote(url.path).lstrip('/'))
+        if path.parts[:1] == ('static',):
+            if '..' in path.parts or '\\' in str(path):
+                raise ValueError(f'Invalid static asset path in trusted index.html: {path}')
+            self.files.add(path.as_posix())
+
+
+def _trusted_release_files(root: Path):
+    root = root.resolve()
+
+    def require(name):
+        path = root / name
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError('Restore requires the complete trusted release. Missing or linked: ' + name)
+        return path
+
+    for name in RELEASE_FILES:
+        require(name)
+    frontend = _FrontendAssets()
+    frontend.feed((root / 'index.html').read_text(encoding='utf-8'))
+    frontend.close()
+    files = set(RELEASE_FILES) | frontend.files
+
+    # Older private installs implement the provider relay inside the Gallery server.
+    gallery = ast.parse((root / 'multiverse_gallery_server.py').read_text(encoding='utf-8-sig'))
+    if any(isinstance(node, ast.ImportFrom) and node.module == 'multiverse_provider_relay'
+           for node in ast.walk(gallery)):
+        files.update(('multiverse_provider_relay.py', 'providers.json'))
+    if (root / 'multiverse_greeting_h3.json').exists():
+        files.add('multiverse_greeting_h3.json')
+    for name in sorted(files.difference(RELEASE_FILES)):
+        require(name)
+    return files
 
 
 def load_backup_access_key(private_dir: Path) -> str | None:
@@ -405,10 +455,8 @@ def restore_backup(archive, *, webroot=DEFAULT_WEBROOT, private=DEFAULT_PRIVATE,
         raise PermissionError('Restore requires sudo/root (never runs inside the browser)')
     archive, webroot, private, unit, safety_dir, release_root = map(
         Path, (archive, webroot, private, unit, safety_dir, release_root))
-    for name in RELEASE_FILES:
-        source = release_root / name
-        if not source.is_file() or source.is_symlink():
-            raise ValueError('Restore requires the complete trusted release. Missing: ' + name)
+    release_files = _trusted_release_files(release_root)
+    overlay_files = release_files - {SITE_CONFIG}
     unit_blob = (release_root / 'multiverse-gallery.service').read_bytes()
     safety_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     safety_file = None
@@ -430,7 +478,7 @@ def restore_backup(archive, *, webroot=DEFAULT_WEBROOT, private=DEFAULT_PRIVATE,
                     continue
                 kind, rest = member.filename.rstrip('/').split('/', 1)
                 if kind == 'systemd': continue
-                if kind == 'webroot' and (rest in RELEASE_FILES or '__pycache__' in PurePosixPath(rest).parts):
+                if kind == 'webroot' and (rest in overlay_files or '__pycache__' in PurePosixPath(rest).parts):
                     continue
                 base = w_stage if kind == 'webroot' else p_stage
                 target = base.joinpath(*PurePosixPath(rest).parts)
@@ -440,8 +488,10 @@ def restore_backup(archive, *, webroot=DEFAULT_WEBROOT, private=DEFAULT_PRIVATE,
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(member) as source, target.open('xb') as dest:
                     shutil.copyfileobj(source, dest, CHUNK)
-            for name in RELEASE_FILES:
+            for name in sorted(release_files):
                 target = w_stage / name
+                if name == SITE_CONFIG and target.is_file():
+                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(release_root / name, target)
             if browser_prefs_blob is not None:

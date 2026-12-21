@@ -1,3 +1,20 @@
+# Multiverse RP v64.1
+
+## Fixes
+
+- **Linux full restore** installs the frontend assets and provider relay files required by the trusted release. An older backup still supplies your stories, gallery, and saved site configuration. When the trusted release is missing a required asset, restore stops before replacing the existing installation.
+- **ComfyUI jobs** use the same lock to check the job count, prune finished jobs, and register new requests. This applies to Linux and Windows Portable.
+- **Release checks** now catch differences between the Linux model picker and the server’s provider catalog before packaging.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the updated restore tool and Gallery bridge. For an existing v64 installation, copy `multiverse_full_backup.py` and `multiverse_comfy_bridge.py` into the Multiverse web root, then restart `multiverse-gallery.service`. Use the v64.1 release or updated installation when restoring a backup.
+- **Windows Portable** includes the updated local server. Close the old server, extract the new ZIP to a fresh folder, and copy your existing `Data` folder into it before launching.
+- **Windows Desktop** is the same WebView2 app shipped with v64. If you already use it, update the Linux or Portable server it connects to.
+- **Source** includes the fixes for both platforms and the provider catalog check.
+
+---
+
 # Multiverse RP v64
 
 This update adds multi-character stories and an AI-assisted character creator. It also includes the Windows desktop app and expands the ComfyUI tools for portraits, scenes, expressions, and video greetings.
