@@ -6,6 +6,8 @@
 - The collapsed **Thinking** panel handles split tags, multiple blocks and replies that arrive with only a closing tag. When a closing tag is missing, Multiverse checks for a complete dated scene after generation finishes.
 - DeepSeek R1 replies that start with unidentified text may take longer to appear while Multiverse waits for a clear boundary. Your provider, prompt and sampling settings stay the same.
 - Recognised planning stays out of the conversation sent back to the model and out of requests to extract remembered facts.
+- DeepSeek end markers are removed from story replies, including saved turns and markers that arrive across multiple streaming updates.
+- The Thinking panel now reads additional structured thinking blocks. R1 replies without readable notes show a short availability message.
 
 ## Downloads and upgrades
 
