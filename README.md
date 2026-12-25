@@ -75,7 +75,7 @@ This is a public preview. If something breaks, open an issue with the build, you
 - Both editions include story export and recovery. The store checks save revisions to help prevent an older tab from overwriting a newer story.
 - 
 ## Screenshots
-<img width="2519" height="1942" alt="2026-12-19 18_32_27-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/e8210f43-1841-43a2-a9ea-b12fcaf8100a" />
+<img width="2220" height="1865" alt="2026-12-25 15_07_59-Releases · Schoolofmonkey_multiverse-rp - Helium" src="https://github.com/user-attachments/assets/de384ace-ae9e-4eb7-9f5e-9533e448d5ee" />
 <img width="2521" height="1825" alt="2026-12-19 18_35_56-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/353210ff-0e43-43ce-9301-00c98a703b66" />
 <img width="2531" height="1485" alt="2026-12-19 18_34_38-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/703338a6-6791-4735-8a59-59c3c1d0739f" />
 <img width="796" height="1956" alt="2026-12-19 18_35_46-Multiverse RP — Character Galleries - Helium" src="https://github.com/user-attachments/assets/082fe3ba-89b3-4d34-ac10-2c98033395a5" />
