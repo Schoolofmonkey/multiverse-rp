@@ -1,3 +1,26 @@
+# Multiverse RP v64.5
+
+## Chat and story settings
+
+- Pick a favourite model when starting a story or change it in **Story settings**. Each story remembers its own choice.
+- NanoGPT stories can set their own **Reasoning effort**. Tencent Hy4 Flash offers Off and High, the two settings its endpoint accepts.
+- Model favourites and **Show thinking** sync across devices connected to the same Gallery server. Upgrade the frontend and Gallery service together to use this feature.
+- Tap the phone icon beside Send to send your message as a text in the story.
+- Story prompts distinguish visible actions from private thoughts in narration. Characters can react to what they can observe and make uncertain guesses about the rest. How consistently that works depends on the model.
+
+## Scene clock and images
+
+- An undated greeting starts at **Day 1**. The story can establish a calendar date later, and an explicit opening date still carries through. The scene clock handles midnight, time skips, and dawn more reliably.
+- Use `/sd scene` for the people actually present in the scene. Use `/sd scene user` to explicitly include your player persona. The second image reference uses your scene portrait or chat portrait and requires a compatible ComfyUI workflow.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the updated frontend, Gallery service, and ComfyUI bridge. Follow the package install guide and restart the Gallery service after updating the server files.
+- **Windows Portable** includes the same features. Close the portable server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop and Android** load the frontend from your server. Update that server and reload the app.
+
+---
+
 # Multiverse RP v64.4
 
 ## Thinking replies

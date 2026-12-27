@@ -1096,25 +1096,28 @@
             return content.filter(part=>typeof part==='string'||['text','output_text'].includes(part?.type))
                 .map(part=>typeof part==='string'?part:(part.text||'')).join('');
         }
-        function usesNanoGPT(){
-            if(config.provider==='nano')return true;
-            if(config.provider!=='custom')return false;
+        function usesNanoGPT(connection=config){
+            if(connection.provider==='nano')return true;
+            if(connection.provider!=='custom')return false;
             try{
-                return ['nano-gpt.com','api.nano-gpt.com','cake.nano-gpt.com'].includes(new URL(config.baseUrl).hostname);
+                return ['nano-gpt.com','api.nano-gpt.com','cake.nano-gpt.com'].includes(new URL(connection.baseUrl).hostname);
             }catch(_){return false;}
         }
-        function modelPayload(messages, stream, maxTokens=state.maxTokens, {roleplay=false}={}) {
+        function modelPayload(messages, stream, maxTokens=state.maxTokens, {roleplay=false,connection=config,thread}={}) {
             const b={messages,stream};
-            if(config.provider==='openai')b.max_completion_tokens=maxTokens;
-            else b.max_tokens=config.provider==='horde'?Math.min(16384,Math.max(16,maxTokens)):maxTokens;
-            if(config.model.trim()) b.model=config.model.trim();
-            const sampler = samplerForCurrentModel();
-            if(roleplay&&usesNanoGPT()&&RP_REASONING_EFFORTS.has(sampler.reasoningEffort))b.reasoning_effort=sampler.reasoningEffort;
-            if(roleplay&&usesNanoGPT()&&sampler.promptCaching===true)b.caching=true;
+            if(connection.provider==='openai')b.max_completion_tokens=maxTokens;
+            else b.max_tokens=connection.provider==='horde'?Math.min(16384,Math.max(16,maxTokens)):maxTokens;
+            if(connection.model.trim()) b.model=connection.model.trim();
+            const sampler = samplerForCurrentModel(connection);
+            if(roleplay&&usesNanoGPT(connection)){
+                const effort=validReasoningEffort(thread?.reasoningEffort,b.model)||validReasoningEffort(sampler.reasoningEffort,b.model);
+                if(effort)b.reasoning_effort=effort;
+            }
+            if(roleplay&&usesNanoGPT(connection)&&sampler.promptCaching===true)b.caching=true;
             for(const param of SAMPLING_DEFS){
                 if(!sampler.enabled?.[param.key])continue;
                 const advanced=['top_k','repetition_penalty','min_p','top_a'].includes(param.key);
-                if(advanced&&appProviderPresets[config.provider]?.kind!=='local'&&sampler.advancedApi!==true)continue;
+                if(advanced&&appProviderPresets[connection.provider]?.kind!=='local'&&sampler.advancedApi!==true)continue;
                 b[param.key]=Number(sampler.values?.[param.key] ?? param.defaultValue);
             }
             return b;
@@ -1132,6 +1135,8 @@
             document.getElementById('sampling-max-output').value=state.maxTokens;
             credentialUrl=config.baseUrl;
             renderProviderHelp();
+            modelFavourites?.render();
+            renderStoryModel();
         }
         function readSettingsUI(){
             const v=(id)=>document.getElementById(id).value.trim();
@@ -1141,14 +1146,16 @@
             if(next.baseUrl)providerBase(next.baseUrl,appProviderPresets[next.provider]?.chatPath);
             credentialUrl=next.baseUrl;
             config=next;saveConfig();
+            renderStoryModel();
             refreshUsage();return true;
         }
-        async function postChat(messages,stream=false,maxTokens=state.maxTokens,signal,options) {
-            const provider=appProviderPresets[config.provider];
-            if(provider&&!provider.modelOptional&&!config.model.trim())throw Error('Select or enter a Model ID');
-            if(provider?.kind==='cloud'&&!config.apiKey)throw Error('Enter the provider API key or access token');
-            const response=await requestProvider(config.provider,config.baseUrl,config.apiKey,'chat',
-                {payload:modelPayload(messages,stream,maxTokens,options),signal});
+        async function postChat(messages,stream=false,maxTokens=state.maxTokens,signal,options={}) {
+            const connection=options.connection||storyChatConnection(options.thread);
+            const provider=appProviderPresets[connection.provider];
+            if(provider&&!provider.modelOptional&&!connection.model.trim())throw Error('Select or enter a Model ID');
+            if(provider?.kind==='cloud'&&!connection.apiKey)throw Error('Enter the provider API key or access token');
+            const response=await requestProvider(connection.provider,connection.baseUrl,connection.apiKey,'chat',
+                {payload:modelPayload(messages,stream,maxTokens,{...options,connection}),signal});
             if(!response.ok) {const details=(await response.text()).slice(0,350);throw Error(`API HTTP ${response.status}: ${details}`);}
             return response;
         }
@@ -1164,6 +1171,99 @@
         // Models browser: use NanoGPT's dedicated included-model catalog by default.
         // This UI never commits the chosen model until the existing Save settings action.
         const modelPickerState={models:[],scope:'included',request:0,controller:null};
+        function modelFavouritesConnection(){
+            return modelFavouritesScope(document.getElementById('cfg-provider').value,document.getElementById('cfg-base').value);
+        }
+        function modelFavouritesScope(provider,baseUrl){
+            const raw=typeof baseUrl==='string'?baseUrl.trim():'';
+            if(!provider||!raw)return '';
+            try{
+                const chatPath=typeof appProviderPresets==='undefined'?'/chat/completions':appProviderPresets[provider]?.chatPath||'/chat/completions';
+                const base=raw.replace(/\/+$/,'');
+                const url=new URL(base.endsWith(chatPath)?base.slice(0,-chatPath.length):base);
+                if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)return '';
+                return provider+'|'+url.href.replace(/\/+$/,'');
+            }catch(_){return '';}
+        }
+        function selectModelFromPicker(id){
+            const field=document.getElementById('cfg-model');
+            if(field.value.trim()===id)return;
+            const model=modelPickerState.connection===modelFavouritesConnection()
+                ?modelPickerState.models.find(item=>item.id===id):null;
+            const included=model&&(modelPickerState.scope==='included'||model.included);
+            if(document.getElementById('cfg-provider').value==='nano'&&!included&&
+                !confirm('This model is not verified as subscription-included and could incur pay-as-you-go charges. Select it anyway?'))return;
+            field.value=id;
+            field.dispatchEvent(new Event('change',{bubbles:true}));
+            setStatus('Selected '+id+'. Press Save settings to apply.','status-good');
+            if(modelPickerState.models.length)renderModelPicker();
+        }
+        const modelFavourites=typeof createModelFavourites==='function'?createModelFavourites({
+            read:key=>safeGet(localStore,key),write:(key,value)=>safeSet(localStore,key,value),
+            connection:modelFavouritesConnection,selectModel:selectModelFromPicker,status:setStatus,
+            saveShared:syncSharedModelPreferences
+        }):null;
+        if(modelFavourites){
+            document.getElementById('cfg-provider').addEventListener('change',()=>queueMicrotask(modelFavourites.render));
+            document.getElementById('cfg-base').addEventListener('input',modelFavourites.render);
+        }
+        function storyModelChoice(thread){
+            const choice=thread?.storyModel;
+            if(!Array.isArray(choice)||choice.length!==2)return undefined;
+            const [provider,id]=choice;
+            if(typeof provider!=='string'||!/^[a-z0-9_-]{1,48}$/i.test(provider)||typeof id!=='string'||
+                !id.trim()||id.length>256||/[\u0000-\u001f\u007f]/.test(id))return undefined;
+            return [provider,id.trim()];
+        }
+        function storyChatConnection(thread){
+            const choice=storyModelChoice(thread);
+            if(!choice)return config;
+            const [provider,model]=choice;
+            if(provider!==config.provider){
+                const name=storyModelProviderLabel(provider);
+                throw Error('This story uses '+model+' on '+name+'. Select that provider in AI / API or change the chat model in Story settings.');
+            }
+            return {...config,model};
+        }
+        function storyModelProviderLabel(provider){
+            const select=document.getElementById('cfg-provider');
+            return Array.from(select.options).find(option=>option.value===provider)?.textContent||provider;
+        }
+        function favouritesForSavedConnection(){
+            return modelFavourites?.listFor(modelFavouritesScope(config.provider,config.baseUrl))||[];
+        }
+        function fillStoryModelPicker(select,thread){
+            const defaultOption=new Option('Use app default','');
+            defaultOption.title=config.model||'Uses the model in AI / API';
+            select.replaceChildren(defaultOption);
+            for(const item of favouritesForSavedConnection()){
+                const option=new Option(item.name,JSON.stringify([config.provider,item.id]));
+                option.title=item.id;
+                select.add(option);
+            }
+            const selected=storyModelChoice(thread);
+            if(!selected)return;
+            const value=JSON.stringify(selected);
+            if(!Array.from(select.options).some(option=>option.value===value)){
+                const [provider,id]=selected;
+                const label=provider===config.provider?id:`${id} (${storyModelProviderLabel(provider)})`;
+                select.add(new Option(label,value));
+            }
+            select.value=value;
+        }
+        function selectedStoryModel(select){
+            return select.value?storyModelChoice({storyModel:JSON.parse(select.value)}):undefined;
+        }
+        function renderStoryModel(){
+            const label=document.getElementById('story-model-label');
+            const choice=storyModelChoice(activeThread());
+            label.hidden=!choice;
+            if(!choice)return;
+            const [provider,id]=choice;
+            const favourite=provider===config.provider?favouritesForSavedConnection().find(item=>item.id===id):null;
+            label.textContent=favourite?.name||id;
+            label.title=id+' · '+storyModelProviderLabel(provider);
+        }
         function modelPickerNormalize(data){
             let raw=Array.isArray(data)?data:null;
             if(!raw && Array.isArray(data?.data))raw=data.data;
@@ -1203,17 +1303,14 @@
                 badge.textContent=m.id===selected?(m.id===config.model?'Current':'Pending'):document.getElementById('cfg-provider').value!=='nano'?'Available':modelPickerState.scope==='included'?'Included':m.included?'Included':'Check billing';
                 if(m.id===selected)button.setAttribute('aria-current','true');
                 button.append(label,badge);
-                button.addEventListener('click',()=>{
-                    if(providerField.value==='nano'&&modelPickerState.scope==='all'&&!m.included){
-                        if(!confirm('This model is not verified as subscription-included and could incur pay-as-you-go charges. Select it anyway?'))return;
-                    }
-                    const field=document.getElementById('cfg-model');
-                    field.value=m.id;
-                    field.dispatchEvent(new Event('change',{bubbles:true}));
-                    setStatus('Selected '+m.id+'. Press Save settings to apply and sync to Linux.','status-good');
-                    renderModelPicker();
-                });
-                results.appendChild(button);
+                button.addEventListener('click',()=>selectModelFromPicker(m.id));
+                const row=document.createElement('div');
+                row.className='flex items-center gap-2';
+                row.setAttribute('role','listitem');
+                button.style.minWidth='0';
+                row.append(button);
+                if(modelFavourites)row.append(modelFavourites.catalogStar(m));
+                results.appendChild(row);
             }
             if(!matches.length){const empty=document.createElement('p');empty.className='setting-note';empty.textContent=modelPickerState.models.length?'No matching models. You can still enter a Model ID manually.':'No models loaded.';results.appendChild(empty);}
             status.textContent=`${matches.length} matching / ${modelPickerState.models.length} loaded${matches.length>maxShown?' · showing first '+maxShown:''}`;
@@ -1242,6 +1339,7 @@
             modelPickerState.controller?.abort();
             const controller=new AbortController();modelPickerState.controller=controller;
             modelPickerState.models=[];
+            modelPickerState.connection=modelFavouritesConnection();
             results.replaceChildren();
             status.textContent='Fetching model list…';
             try{
@@ -1275,12 +1373,17 @@
         function loadPersonaUI() { 
             document.getElementById('user-name').value = state.persona.name; 
             document.getElementById('user-desc').value = state.persona.desc; 
+            const physical=document.getElementById('persona-physical-description');
+            if(physical)physical.value=state.persona.appearance||'';
+            window.comfySyncPersonaReference?.();
             document.getElementById('user-avatar-preview').src = state.persona.avatar || "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg=="; 
         }
 
         document.getElementById('save-persona').onclick = async () => { 
             state.persona.name = document.getElementById('user-name').value || "User"; 
             state.persona.desc = document.getElementById('user-desc').value; 
+            const physical=document.getElementById('persona-physical-description');
+            if(physical)state.persona.appearance=physical.value.trim();
             await saveState(); alert("Persona Saved!"); 
         };
 
@@ -1937,6 +2040,7 @@ function scrollToBottom(force=true) {
         });
 
         function renderThreads(){
+            renderStoryModel();
             const list=document.getElementById('thread-list');
             const groupList=document.getElementById('group-thread-list');
             const seen=new Set(),rows=document.createDocumentFragment(),groups=document.createDocumentFragment();
@@ -2035,6 +2139,8 @@ function scrollToBottom(force=true) {
         document.getElementById('new-story-cancel').onclick=()=>newStoryDialog.close();
         let creatingStory=false;
         function chooseStoryStyle(charId,group){
+            const modelSelect=document.getElementById('new-story-model');
+            fillStoryModelPicker(modelSelect);
             document.getElementById('new-story-title').textContent=group?'New multi-character chat':'New solo chat with '+state.characters[charId].name;
             const styles=[{id:'',label:'Default',summary:'Straightforward replies guided by the character card.'},...Object.values(PROMPT_PRESETS)];
             const choices=styles.map(style=>{
@@ -2077,7 +2183,7 @@ function scrollToBottom(force=true) {
                     const selected=document.querySelector('#new-story-styles input:checked');
                     const castIds=group?selectedCastIds(cast):undefined;
                     resolve(newStoryDialog.returnValue==='start'&&selected&&(!group||castIds?.length)?
-                        {charId:group?lead.value:charId,preset:selected.value,castIds}:null);
+                        {charId:group?lead.value:charId,preset:selected.value,castIds,storyModel:selectedStoryModel(modelSelect)}:null);
                 },{once:true});
                 newStoryDialog.showModal();
             });
@@ -2089,13 +2195,13 @@ function scrollToBottom(force=true) {
             creatingStory=true;
             try{
                 const setup=await chooseStoryStyle(charId,group);
-                if(setup)await startStory(setup.charId,setup.preset,setup.castIds);
+                if(setup)await startStory(setup.charId,setup.preset,setup.castIds,setup.storyModel);
             }finally{
                 creatingStory=false;
                 queueLiveStoryRefresh();
             }
         }
-        async function startStory(charId,preset,castIds) {
+        async function startStory(charId,preset,castIds,storyModel) {
             const original=state.characters[charId];
             if(!original)return;
             const previousThread=activeThread(),previousCharacter=state.activeCharId;
@@ -2109,10 +2215,11 @@ function scrollToBottom(force=true) {
             const number=state.threads.filter(t=>t.charId===charId).length+1;
             const newT={id:'thr_'+genId(),charId,title:`${char.name} - Story ${number}`,createdAt,history:[],authorNote:'',anFrequency:1,authorNoteEnabled:true,lorebook:{},memorySummaries:[],greetingVideo:hasGreeting};
             if(preset)newT.promptPreset=preset;
+            if(storyModel)newT.storyModel=storyModel;
             if(castIds?.length)newT.castIds=castIds;
             const defaultPins=storyPinnedFacts({pinnedFacts:char.defaultPinnedFacts});
             if(defaultPins.length)newT.pinnedFacts=defaultPins.join('\n');
-            if(char.firstMes)newT.history.push({role:'assistant',text:char.firstMes,mid:genId()});
+            if(char.firstMes)newT.history.push({role:'assistant',text:openingStoryGreeting(char),mid:genId()});
             state.threads.push(newT);
             if(state.activeCharId!==previousCharacter||activeThread()!==previousThread){
                 renderThreads();
@@ -2246,6 +2353,7 @@ function scrollToBottom(force=true) {
                     const message={role:m.role==='user'||m.is_user===true?'user':'assistant',text:String(m.text??m.content??m.mes??''),mid:genId()};
                     const parts=message.role==='assistant'?importedCastParts(m.castParts,mapping):[];
                     if(parts.length)message.castParts=parts;
+                    if(message.role==='assistant'&&m.continuation===true)message.continuation=true;
                     if(message.role==='assistant'&&typeof m.reasoning==='string'&&m.reasoning.trim())message.reasoning=m.reasoning;
                     if(rememberableMessage(m))sourceToNewMessage.set(m.mid,message);
                     return message;
@@ -2263,6 +2371,10 @@ function scrollToBottom(force=true) {
                 if(story.intimateSceneDetail===true)imported.intimateSceneDetail=true;
                 const preset=presetById(story);
                 if(preset)imported.promptPreset=preset.id;
+                const model=storyModelChoice(story);
+                if(model)imported.storyModel=model;
+                const effort=validReasoningEffort(story.reasoningEffort);
+                if(effort)imported.reasoningEffort=effort;
                 if(story.autoCompactSummary===true)imported.autoCompactSummary=true;
                 const pins=storyPinnedFacts(story);
                 if(pins.length)imported.pinnedFacts=pins.join('\n');
@@ -2550,7 +2662,7 @@ function scrollToBottom(force=true) {
         }
         function paintChatMessageContent(host,thread,m){
             const parsed=m.role==='assistant'?splitStoryReply(m.text):{text:m.text,reasoning:''};
-            const text=parsed.text;
+            const text=m.role==='assistant'?displaySceneClock(parsed.text):parsed.text;
             const reasoning=m.role==='assistant'&&((typeof m.reasoning==='string'&&m.reasoning.trim())||parsed.reasoning.trim());
             let thinking=host.querySelector(':scope > .chat-reasoning');
             if(reasoning){
@@ -2912,12 +3024,13 @@ function scrollToBottom(force=true) {
             try{
                 const draftInstruction={role:'user',content:'Draft my next message now. Return only the playable text I could send as my persona.'};
                 const maxOutput=playerDraftOutputLimit();
+                const connection=storyChatConnection(thread);
                 const request=buildMessages(thread,state.characters[thread.charId],lastText||'',msgTokens(draftInstruction),true,true);
                 await addSemanticRecall(request,thread,lastText||'');
                 if(!stillCurrent())return;
                 if(job.controller.signal.aborted)throw Error('Draft timed out.');
                 request.messages.push(draftInstruction);
-                const response=await postChat(request.messages,false,maxOutput,job.controller.signal);
+                const response=await postChat(request.messages,false,maxOutput,job.controller.signal,{connection});
                 const draft=memoryTextFromReply(await response.json());
                 if(!stillCurrent())return;
                 if(job.controller.signal.aborted)throw Error('Draft timed out.');
@@ -2949,23 +3062,41 @@ function scrollToBottom(force=true) {
             input.scrollTop=scrollTop;
         }
 
+        function isImageChatCommand(text){
+            return /^\/sd(?:\s|$)/i.test(text);
+        }
+
         function updateSendButtonMode(){
             resizeComposerInput();
             updatePlayerDraftButton();
             const button=document.getElementById('send-btn');
-            if(generatingThread || !button)return;
+            const textBackButton=document.getElementById('text-back-btn');
+            const draft=document.getElementById('user-input').value.trim();
             const thread=activeThread();
+            if(textBackButton)textBackButton.disabled=!thread||Boolean(generatingThread)||!draft||isImageChatCommand(draft);
+            if(generatingThread || !button)return;
             const lastDialogue=thread?.history.filter(m=>m.role==='user'||m.role==='assistant').at(-1);
-            const canContinue=!document.getElementById('user-input').value.trim() && lastDialogue?.role==='assistant';
+            const canContinue=!draft && lastDialogue?.role==='assistant';
             button.textContent='▶';
-            button.title=canContinue?'Continue the last character reply without adding a message':'Send your message';
+            button.title=canContinue?'Continue the story in a new character reply':'Send your message';
             button.setAttribute('aria-label',button.title);
         }
-        async function sendMessage() {
-            const input=document.getElementById('user-input');const text=input.value.trim();
+        async function sendMessage({asText=false}={}) {
+            const input=document.getElementById('user-input');
+            const draft=input.value.trim();
             const thread=activeThread();if(!thread||generatingThread)return;
-            if(!text){await continueLastResponse();return;}
-            if(/^\/sd(?:\s|$)/i.test(text)){input.value='';updateSendButtonMode();comfyChatCommand(text);return;}
+            if(!draft){
+                if(!asText)await continueLastResponse();
+                return;
+            }
+            if(isImageChatCommand(draft)){
+                if(asText)return;
+                input.value='';
+                updateSendButtonMode();
+                comfyChatCommand(draft);
+                return;
+            }
+            const text=asText?'*I text back*\n\n'+draft:draft;
             const entry={role:'user',text,mid:genId()};thread.history.push(entry);
             thread.updatedAt=new Date().toISOString();
             renderThreads();
@@ -2979,7 +3110,7 @@ function scrollToBottom(force=true) {
             const lastTurn=thread.history.filter(m=>m.role==='user'||m.role==='assistant').at(-1);
             if(!lastTurn||lastTurn.role!=='assistant')return;
             const lastUser=[...thread.history].reverse().find(m=>m.role==='user');
-            await runStream(thread,lastUser?.text||'',{reply:lastTurn});
+            await runStream(thread,lastUser?.text||'',{continuation:true});
         }
 
         function renderLore() {
@@ -3055,18 +3186,20 @@ function scrollToBottom(force=true) {
         function memoryCoverage(thread){
             return new Set(ensureSummaries(thread).flatMap(s=>s.sourceIds||[]));
         }
-        function pendingMemoryExchanges(thread,omittedIds=null){
-            const covered=memoryCoverage(thread);
-            const exchanges=[];let userMessages=[];
-            for(const m of thread.history){
-                if(m.role==='user')userMessages.push(m);
-                else if(m.role==='assistant' && userMessages.length){
-                    const batch=[...userMessages,m];
-                    if((!omittedIds||batch.every(item=>omittedIds.has(item.mid)))&&batch.some(item=>!covered.has(item.mid)))exchanges.push(batch);
+        function* memoryExchanges(thread){
+            let userMessages=[];
+            for(const message of thread.history){
+                if(message.role==='user')userMessages.push(message);
+                else if(message.role==='assistant'&&(userMessages.length||message.continuation===true)){
+                    yield [...userMessages,message];
                     userMessages=[];
                 }
             }
-            return exchanges;
+        }
+        function pendingMemoryExchanges(thread,omittedIds=null){
+            const covered=memoryCoverage(thread);
+            return [...memoryExchanges(thread)].filter(batch=>
+                (!omittedIds||batch.every(item=>omittedIds.has(item.mid)))&&batch.some(item=>!covered.has(item.mid)));
         }
         // Qvink-inspired edit recovery for the single rolling summary.
         // Recovery snapshots stay outside the prompt. New snapshots store the length
@@ -3082,33 +3215,27 @@ function scrollToBottom(force=true) {
             return thread.memoryCheckpoints.filter(checkpoint=>{
                 if(!checkpoint||typeof checkpoint.text!=='string'||!checkpoint.text.trim())return false;
                 const count=memoryCheckpointSourceCount(checkpoint);
-                return Number.isSafeInteger(count)&&count>=2&&
+                return Number.isSafeInteger(count)&&count>=1&&
                     (checkpoint.sourceCount===undefined||checkpoint.sourceCount===count)&&
                     Number.isSafeInteger(checkpoint.exchangeCount)&&checkpoint.exchangeCount>=1&&
-                    checkpoint.exchangeCount<=Math.floor(count/2)&&
+                    checkpoint.exchangeCount<=count&&
                     typeof checkpoint.prefixHash==='string'&&/^[a-f0-9]{1,8}:[1-9]\d*$/.test(checkpoint.prefixHash);
             }).sort((a,b)=>memoryCheckpointSourceCount(a)-memoryCheckpointSourceCount(b));
         }
         function memoryCheckpointPrefix(thread,sourceCount){
-            // Count only complete user-batch/assistant exchanges. A prefix cannot
-            // end at a greeting, an embedded image, or part way through an exchange.
+            // Preserve complete normal exchanges and separately saved continuations.
             if(sourceCount>thread.history.length)return null;
             const messages=[];
-            let pending=[],exchangeCount=0;
-            for(const message of thread.history){
-                if(message.role==='user')pending.push(message);
-                else if(message.role==='assistant'&&pending.length){
-                    if(messages.length+pending.length+1>sourceCount)return null;
-                    for(const userMessage of pending)messages.push(userMessage);
-                    messages.push(message);
-                    pending=[];
-                    exchangeCount++;
-                    if(messages.length===sourceCount){
-                        const sourceIds=messages.map(item=>item.mid);
-                        if(sourceIds.some(id=>id===undefined||id===null||id==='')||
-                            new Set(sourceIds).size!==sourceCount)return null;
-                        return {messages,sourceIds,exchangeCount};
-                    }
+            let exchangeCount=0;
+            for(const batch of memoryExchanges(thread)){
+                if(messages.length+batch.length>sourceCount)return null;
+                messages.push(...batch);
+                exchangeCount++;
+                if(messages.length===sourceCount){
+                    const sourceIds=messages.map(item=>item.mid);
+                    if(sourceIds.some(id=>id===undefined||id===null||id==='')||
+                        new Set(sourceIds).size!==sourceCount)return null;
+                    return {messages,sourceIds,exchangeCount};
                 }
             }
             return null;
@@ -3328,7 +3455,7 @@ function scrollToBottom(force=true) {
             const reduction=Math.min(256,Math.ceil(originalTokens*0.05));
             return Math.min(originalTokens-reduction,canUnblock?roomForSummary:Infinity);
         }
-        async function compressMemoryText(text,targetCharacters,maxCharacters){
+        async function compressMemoryText(thread,text,targetCharacters,maxCharacters){
             const instructions='Shorten this roleplay continuity record or section. Keep its headings, chronology, facts, relationships, decisions, promises, open conflicts, scene state, and who knows or believes what. Preserve names, dates, quantities, and uncertainty. Remove repetition and incidental wording. Keep all distinct continuity details. Reply directly with only the rewritten text. Aim for '+targetCharacters+' characters or fewer. The maximum is '+maxCharacters+' characters.';
             const messages=[{role:'system',content:instructions},{role:'user',content:text}];
             const available=config.maxContext-MEMORY_REQUEST_CONTEXT_RESERVE-messages.reduce((sum,message)=>sum+estimateTokens(message.content),0);
@@ -3336,7 +3463,7 @@ function scrollToBottom(force=true) {
             if(outputLimit<1024)return {issue:'needs more room in the model context'};
             let data;
             try{
-                const response=await postChat(messages,false,outputLimit);
+                const response=await postChat(messages,false,outputLimit,undefined,{thread});
                 data=await response.json();
             }catch(_){return {issue:'request failed'};}
             const choice=data?.choices?.[0], compacted=memoryTextFromReply(data);
@@ -3381,7 +3508,7 @@ function scrollToBottom(force=true) {
             let compacted, usage;
             if(original.length<=COMPACTION_SECTION_CHARS){
                 report(`${trigger} started: ~${originalTokens.toLocaleString()} tokens, targeting ~${target.toLocaleString()} or fewer.`);
-                const result=await compressMemoryText(original,Math.max(1,Math.floor((target-5)*3.5)),maxCharacters);
+                const result=await compressMemoryText(thread,original,Math.max(1,Math.floor((target-5)*3.5)),maxCharacters);
                 if(!stillCurrent()){discard();return;}
                 if(result.issue){report(`Compaction ${result.issue}. The saved summary was kept.`);return;}
                 compacted=result.text;
@@ -3402,7 +3529,7 @@ function scrollToBottom(force=true) {
                 for(const {text,index} of candidates){
                     const label=`Compaction section ${index+1} of ${sections.length}`;
                     report(`${label} started.`);
-                    const result=await compressMemoryText(text,Math.floor(text.length*0.6),Math.floor(text.length*0.95));
+                    const result=await compressMemoryText(thread,text,Math.floor(text.length*0.6),Math.floor(text.length*0.95));
                     if(!stillCurrent()){discard();return;}
                     const issue=result.issue||(result.text.length<text.length*0.15?'returned too little text':
                         result.text.length>text.length*0.95?'returned too much text':'');
@@ -3444,7 +3571,7 @@ function scrollToBottom(force=true) {
         }
         function summaryBackupPrefix(thread,summary){
             if(typeof summary?.id!=='string'||!summary.id||!Array.isArray(summary.sourceIds)||
-                summary.sourceIds.length<2||typeof summary.text!=='string'||!summary.text.trim())return null;
+                summary.sourceIds.length<1||typeof summary.text!=='string'||!summary.text.trim())return null;
             const prefix=memoryCheckpointPrefix(thread,summary.sourceIds.length);
             return prefix&&sameSummaryCoverage(summary,prefix.sourceIds)?prefix:null;
         }
@@ -3652,7 +3779,7 @@ function scrollToBottom(force=true) {
                     recordSummaryActivity(thread,`${trigger} started: ${pending.length} waiting, ~${estimatedInput.toLocaleString()} input tokens, ${outputLimit.toLocaleString()} output cap.`);
                     let failure='The memory request failed. Exchange still pending.';
                     try{
-                        const response=await postChat(memoryMessages,false,outputLimit);
+                        const response=await postChat(memoryMessages,false,outputLimit,undefined,{thread});
                         const data=await response.json();
                         const choice=data?.choices?.[0], note=memoryTextFromReply(data);
                         if(summaryHitOutputLimit(choice)){
@@ -3806,7 +3933,7 @@ function scrollToBottom(force=true) {
             const timeout=setTimeout(()=>job.controller.abort(),60000);
             try{
                 const request=rememberedFactRequest(thread,source,Math.min(capacity,REMEMBERED_FACTS_PER_MESSAGE));
-                const response=await postChat(request.messages,false,request.maxTokens,job.controller.signal);
+                const response=await postChat(request.messages,false,request.maxTokens,job.controller.signal,{thread});
                 const data=await response.json();
                 if(job.invalidated||!state.threads.includes(thread)||rememberedSource(thread,sourceMid)!==source||
                     source.text!==sourceText||source.role!==sourceRole){
@@ -4289,6 +4416,7 @@ function scrollToBottom(force=true) {
                     `${char.mainPrompt||''}\n\nYou are ${char.name}.\nPersonality: ${char.personality||''}\nDescription: ${char.description||''}\nScenario: ${char.scenario||''}\nExamples: ${char.examples||''}`;
                 systemPrompt+=`\nUser is ${state.persona.name}: ${state.persona.desc}`;
                 systemPrompt+='\nFor clothing and removable accessories, follow the latest established state in the current scene. Treat outfits in profiles, backstory, summaries, and earlier scenes as habitual or historical. After a time skip or a scene change, carry an outfit forward only when continuity establishes it is still worn. Otherwise leave it unspecified.';
+                systemPrompt+='\nTreat *...* as narration. Characters can react to actions they observe, speech they hear, and messages they read, even within narration. Thoughts, intentions, and unspoken feelings are private to whoever has them. When a passage mixes action and thought, react to the observable action. Characters can guess from what they see or hear, but keep those guesses uncertain. Never acknowledge or quote another person’s private thoughts as though they were spoken aloud or sent in a message.';
                 if(preset)systemPrompt+=`\n\n[PROMPT PRESET \u2014 ${preset.label}]\n${preset.text}`;
                 if(preset?.openPacing&&!narrativePacing)systemPrompt+='\n'+preset.openPacing;
             }
@@ -4406,7 +4534,7 @@ function scrollToBottom(force=true) {
             const btn=document.getElementById('auto-mem-btn');btn.disabled=true;btn.textContent='Extracting…';
             try {
                 const excerpt=thread.history.filter(m=>m.role==='user'||m.role==='assistant').slice(-15).map(m=>`${m.role}: ${storyMessageText(m)}`).join('\n');
-                const response=await postChat([{role:'system',content:'Extract only established long-term facts relevant to story continuity as a flat JSON object of short key/value strings. Never invent facts. If none, return {}. No markdown.'},{role:'user',content:excerpt}],false,500);
+                const response=await postChat([{role:'system',content:'Extract only established long-term facts relevant to story continuity as a flat JSON object of short key/value strings. Never invent facts. If none, return {}. No markdown.'},{role:'user',content:excerpt}],false,500,undefined,{thread});
                 const data=await response.json();const raw=String(data.choices?.[0]?.message?.content||'{}');
                 const candidate=raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1);
                 const parsed=JSON.parse(candidate);
@@ -4414,11 +4542,6 @@ function scrollToBottom(force=true) {
                 const lore={...thread.lorebook};for(const [key,value] of Object.entries(parsed))if(typeof value==='string'&&key.length<120&&value.length<800)lore[key]=value;
                 thread.lorebook=lore;await saveState();renderLore();
             } catch(e){alert('Memory extraction failed: '+e.message);}finally{btn.disabled=false;btn.textContent='Auto-Remember';}
-        }
-        function continuationJoin(before,after){
-            if(!before||!after||/\s$/.test(before)||/^\s/.test(after))return '';
-            if(',.;:!?)]}/'.includes(after[0]) || '-–—/('.includes(before.at(-1)))return '';
-            return ' ';
         }
         const SCENE_FIELDS=['time','date','location','weather'];
         const SCENE_EMPTY_FIELD=/^(?:[-—–]+|unchanged|unknown(?: time| date| location| weather)?|time|date|location|weather)?$/i;
@@ -4456,6 +4579,7 @@ function scrollToBottom(force=true) {
             }
             const date=sceneDateStamp(fields.date);
             if(Number.isFinite(date))fields.date=SCENE_DATE_FORMAT.format(date);
+            else if(sceneDayNumber(fields.date))fields.date='Day '+sceneDayNumber(fields.date);
             else delete fields.date;
             if(fields.time&&!Number.isFinite(sceneClockWindow(fields.time)[0]))delete fields.time;
             return {fields,body:text.slice(match[0].length).trimStart()};
@@ -4633,24 +4757,59 @@ function scrollToBottom(force=true) {
             const temperature=narration.match(/-?\d{1,3}(?:\.\d+)?\s*°\s*[CF]\b/i)?.[0];
             return [condition,temperature].filter(Boolean).join(', ');
         }
+        function narratedDaybreak(narration){
+            const firstLight=/(?:^|[.!?\n])\s*\**\s*(?:the )?(?:(?:first )?(?:(?:gray|grey|pale|faint|soft) )?light of dawn|dawn light|morning light)\s+(?:(?:starts?|begins?|started|began) to\s+)?(?:creeps?|crept|spills?|spilled|filters?|filtered)\b/i;
+            const sunrise=/(?:^|[.!?\n])\s*\**\s*(?:the sun (?:rises|rose|is rising|comes up|came up)\b|(?:dawn|daybreak) (?:breaks|broke|arrives|arrived)(?=\s*(?:[,.!?*]|$)|\s+(?:at|over|through|across)\b))/i;
+            return firstLight.test(narration)||sunrise.test(narration);
+        }
+        function narratedSceneTime(text){
+            const timeExpression=String.raw`(?:\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?|(?:[01]?\d|2[0-3]):[0-5]\d|(?:almost|nearly|just before|after|just after|past) midnight|late at night|late night|early morning|morning|afternoon|evening|night|noon|midnight)`;
+            const sceneLead=new RegExp(String.raw`^\s*\*{0,3}(?:(?:current time|time):\s*|it(?:['’]s| is)\s+)?(${timeExpression})(?=$|[\s.,!?*])`,'i');
+            const clockReading=new RegExp(String.raw`\b(?:(?:glances?|looks?|checks?)(?:\s+(?:at|up at|towards?))?\s+(?:the\s+)?(?:[\w'-]+\s+){0,4}clock|clock\s+(?:reads|shows|says))[^\r\n]{0,70}?\b(${timeExpression})(?=$|[\s.,!?*"”])`,'i');
+            const narration=sceneNarration(text);
+            const lead=sceneLead.exec(narration)?.[1];
+            const reading=clockReading.exec(text)?.[1];
+            const raw=Number.isFinite(sceneClockMinutes(lead))?lead:reading||(narratedDaybreak(narration)?'dawn':lead);
+            if(!raw)return '';
+            const minutes=sceneClockMinutes(raw);
+            if(Number.isFinite(minutes))return SCENE_TIME_FORMAT.format(minutes*60000);
+            const wording=raw.toLowerCase();
+            if(/^(?:almost|nearly|just before) midnight$/.test(wording))return 'Almost midnight';
+            if(/^(?:after|just after|past) midnight$/.test(wording))return 'After midnight';
+            return wording.startsWith('late')?'Late night':wording[0].toUpperCase()+wording.slice(1);
+        }
+        function openingSceneLocation(scenario,greeting){
+            const venue=/(?:\b(?:at|inside|in)\s+(?:a|an|the)\s+|\b(?=closed diner\b))((?:[\p{L}’'-]+\s+){0,4}(?:diner|café|cafe|laundromat|restaurant|bar|pub|motel|hotel|library|apartment|house|kitchen|office|shop|parking lot))\b/iu;
+            const match=scenario.match(venue)||greeting.match(venue);
+            const location=match?.[1].trim();
+            return location?location[0].toUpperCase()+location.slice(1):'';
+        }
         function sceneFromHistory(history,openingScenario=''){
-            // Headers travel with their messages through imports, edits, deletes, and regeneration.
+            // A legacy blank-location/noon/clear header came from the old default.
             const scene={};
             for(let i=history.length-1;i>=0&&SCENE_FIELDS.some(field=>!scene[field]);i--){
                 const message=history[i];
                 if((message.role!=='assistant'&&message.role!=='user')||typeof message.text!=='string')continue;
                 const {fields,body}=takeSceneHeader(storyMessageText(message));
-                for(const field of SCENE_FIELDS)scene[field]??=fields[field];
-                if(!scene.location){
-                    const location=narratedSceneLocation(body,i===0?openingScenario:'');
-                    if(location)scene.location=location;
+                if(message.role==='assistant'&&fields.time==='12:00 PM'&&!fields.location&&fields.weather==='Clear'){
+                    delete fields.time;
+                    delete fields.weather;
                 }
-                if(!scene.weather)scene.weather=narratedSceneWeather(body)||undefined;
+                const current=message.role==='assistant'?recoverSceneDaybreak(fields,body):fields;
+                for(const field of SCENE_FIELDS)scene[field]||=current[field];
+                scene.time||=narratedSceneTime(body);
+                scene.location||=narratedSceneLocation(body,i===0?openingScenario:'');
+                scene.weather||=narratedSceneWeather(body);
             }
+            const {fields,body}=takeSceneHeader(openingScenario);
+            for(const field of SCENE_FIELDS)scene[field]||=fields[field];
+            scene.time||=narratedSceneTime(body);
+            scene.location||=openingSceneLocation(body,history[0]?.role==='assistant'?history[0].text||'':'');
+            scene.weather||=narratedSceneWeather(body);
             return scene;
         }
         function formatSceneHeader({time,date,location,weather}){
-            return `*[🕰️ ${time||'—'} | 🗓️ ${date||'—'} | 📍 ${location||'—'} | ${weather||'—'}]*`;
+            return `*[🕰️ ${sceneClockLabel(time)||'—'} | 🗓️ ${date||'—'} | 📍 ${location||'—'} | ${weather||'—'}]*`;
         }
         function sceneClockMinutes(time){
             const twentyFourHour=time?.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
@@ -4664,6 +4823,16 @@ function scrollToBottom(force=true) {
             if(!value||!/\b\d{4}\b/.test(value)||!/\b\d{1,2}\b/.test(value))return NaN;
             return Date.parse(value+' UTC');
         }
+        function sceneDayNumber(date){
+            const day=Number(date?.match(/^Day ([1-9]\d{0,6})$/i)?.[1]);
+            return Number.isFinite(day)?day:0;
+        }
+        function advanceSceneDate(date,days){
+            const day=sceneDayNumber(date);
+            if(day)return 'Day '+Math.max(1,day+days);
+            const stamp=sceneDateStamp(date);
+            return Number.isFinite(stamp)?SCENE_DATE_FORMAT.format(stamp+days*86400000):undefined;
+        }
         function statedSceneDate(text){
             const narration=sceneNarration(text);
             const labelled=narration.match(/^\s*\*{0,3}(?:(?:scene date|release date|date)\s*:\s*|today is\s+)([^\n*|.!?]{1,90})/im);
@@ -4673,10 +4842,52 @@ function scrollToBottom(force=true) {
         }
         function sceneClockWindow(time){
             const minutes=sceneClockMinutes(time);
-            if(Number.isFinite(minutes))return [minutes,minutes];
-            const daypart=time?.toLowerCase().match(/\b(midnight|morning|noon|afternoon|evening|night)\b/)?.[1];
-            const dayparts={midnight:[0,0],morning:[0,719],noon:[720,720],afternoon:[720,1079],evening:[1080,1259],night:[1260,1439]};
-            return dayparts[daypart]||[NaN,NaN];
+            if(Number.isFinite(minutes))return [minutes,minutes,minutes];
+            const wording=time?.toLowerCase()||'';
+            if(/^(?:almost|nearly|just before) midnight$/.test(wording))return [1380,1439,1435];
+            if(/^(?:after|just after|past) midnight$/.test(wording))return [0,59,5];
+            if(/^late (?:at )?night$/.test(wording))return [1320,1439,1380];
+            if(wording==='dawn')return [240,479,360];
+            if(/^early morning$/.test(wording))return [0,719,420];
+            const daypart=wording.match(/\b(midnight|morning|noon|afternoon|evening|night)\b/)?.[1];
+            // The third value is a clock time to use when the story gives only a daypart.
+            const dayparts={midnight:[0,0,0],morning:[0,719,540],noon:[720,720,720],
+                afternoon:[720,1079,900],evening:[1080,1259,1140],night:[1260,1439,1320]};
+            return dayparts[daypart]||[NaN,NaN,NaN];
+        }
+        function sceneClockLabel(time){
+            const minutes=sceneClockWindow(time)[2];
+            return Number.isFinite(minutes)?SCENE_TIME_FORMAT.format(minutes*60000):'';
+        }
+        function recoverSceneDaybreak(fields,body){
+            const before=sceneClockWindow(fields.time)[2];
+            const [dawnStart]=sceneClockWindow('Dawn');
+            // Older replies can still have a timestamp from before the narrated daybreak.
+            if(!(before<dawnStart||before>=12*60)||narratedSceneTime(body)!=='Dawn')return fields;
+            return {...fields,time:sceneClockLabel('Dawn'),
+                date:before>=12*60?advanceSceneDate(fields.date,1):fields.date};
+        }
+        function displaySceneClock(text){
+            const {fields,body}=takeSceneHeader(text);
+            if(!fields.time)return text;
+            const current=recoverSceneDaybreak(fields,body);
+            if(current!==fields)return formatSceneHeader(current)+'\n\n'+body;
+            const clock=sceneClockLabel(fields.time);
+            if(clock===fields.time)return text;
+            return text.slice(0,text.length-body.length).replace(fields.time,clock)+body;
+        }
+        function advanceSceneTime(scene,offset){
+            const minutes=sceneClockWindow(scene.time)[2];
+            if(!Number.isFinite(minutes))return {};
+            const elapsed=minutes+offset;
+            return {time:SCENE_TIME_FORMAT.format(elapsed*60000),date:advanceSceneDate(scene.date,Math.floor(elapsed/1440))};
+        }
+        function elapsedSceneTime(text,scene){
+            const elapsed=sceneNarration(text).match(/(?:^|[\n.,;!?*]\s*)(\d{1,3})\s*(seconds?|minutes?|hours?)\s+(?:later|pass(?:es|ed)?)(?=$|[\s.,;!?*])/i);
+            if(!elapsed)return {};
+            const unit=elapsed[2].toLowerCase()[0];
+            const minutes=Number(elapsed[1])*(unit==='h'?60:unit==='s'?1/60:1);
+            return advanceSceneTime(scene,minutes);
         }
         function playerSceneTime(text,scene){
             const explicitHeader=takeSceneHeader(text).fields;
@@ -4684,100 +4895,164 @@ function scrollToBottom(force=true) {
             const statedDate=statedSceneDate(text);
             const narrative=sceneNarration(text);
             const nextDay=narrative.match(/(?:^|[\n.!?*]\s*)(?:the )?(?:next|following) (morning|afternoon|evening|day)\b/i);
-            const date=sceneDateStamp(statedDate||scene.date);
             if(nextDay){
                 const daypart=nextDay[1].toLowerCase();
                 return {
                     time:daypart==='day'?null:daypart[0].toUpperCase()+daypart.slice(1),
-                    date:statedDate||(Number.isFinite(date)?SCENE_DATE_FORMAT.format(date+86400000):undefined)
+                    date:statedDate||advanceSceneDate(scene.date,1)
                 };
             }
-            const elapsed=narrative.match(/(?:^|[\n.!?*]\s*)(\d{1,3})\s*(minutes?|hours?)\s+(?:later|pass(?:es|ed)?)\b/i);
-            const minutes=sceneClockMinutes(scene.time);
-            if(elapsed&&Number.isFinite(minutes)){
-                const offset=Number(elapsed[1])*(elapsed[2].toLowerCase().startsWith('hour')?60:1);
-                const stamp=(Number.isFinite(date)?date:0)+(minutes+offset)*60000;
-                return {time:SCENE_TIME_FORMAT.format(stamp),date:Number.isFinite(date)?SCENE_DATE_FORMAT.format(stamp):undefined};
-            }
+            const elapsed=elapsedSceneTime(text,{...scene,date:statedDate||scene.date});
+            if(elapsed.time)return elapsed;
             const stated=narrative.match(/(?:^|[\n.!?*]\s*)(?:it(?:’s|'s| is)(?: now)?|the time is)\s+(\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?)(?=\s|$|[,.!?*])/i);
-            if(stated&&Number.isFinite(sceneClockMinutes(stated[1])))return {time:SCENE_TIME_FORMAT.format(sceneClockMinutes(stated[1])*60000),date:statedDate};
+            const statedTime=sceneClockLabel(stated?.[1])||narratedSceneTime(text);
+            if(statedTime)return {time:statedTime,date:statedDate};
             if(/\b(?:disappear(?:s|ed)?|vanish(?:es|ed)?|head(?:s|ed)?|drive(?:s|n)?|drove|walk(?:s|ed)?|step(?:s|ped)?)\s+into the night\b|(?:^|[\n.!?*]\s*)night (?:falls|has fallen)\b/i.test(narrative)){
                 return {time:'Night',date:statedDate||scene.date};
             }
             return statedDate?{date:statedDate}:{};
         }
         function sceneHeaderReminder(previous,cue){
-            const current=Object.fromEntries(Object.entries({...previous,...cue}).filter(([,value])=>value));
+            const current={...previous,...cue,date:cue.date||previous.date};
             const cueText=Object.values(cue).filter(Boolean).join(' | ');
-            const establishClock=current.time?'':' Use a time of day that fits the opening.';
+            let dateRule='Establish a plausible in-world calendar date (weekday, month day, year). Use any date established in the story. When the setting is deliberately undated, use Day 1.';
+            if(sceneDayNumber(current.date)){
+                dateRule='The supplied story day is provisional. Establish a plausible calendar date (weekday, month day, year) for the current scene, even if no exact date was given. When the setting is deliberately undated, keep the supplied story day and advance it at midnight.';
+            }else if(current.date){
+                dateRule='Keep the supplied date. When a scene naturally crosses midnight, advance by one calendar day.';
+            }
+            const timeRule=current.time
+                ?'The supplied time is the starting point for this reply. Advance it as time passes in the scene.'
+                :'Choose a plausible clock time from the opening scene, activities and latest player turn.';
             return {
                 role:'system',
-                content:'[SCENE HEADER] Start with scene values in this format, then write the reply on a new line. Keep the supplied date. When a scene naturally crosses midnight, advance by one calendar day. Carry time, place and weather forward as the scene progresses. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. If weather is unspecified, choose plausible in-world conditions for the place and season. Keep plans and memories separate from the current scene.'+establishClock+'\n'+formatSceneHeader(current)+
+                content:SCENE_PROMPT_START+', then write the reply on a new line. '+dateRule+' '+timeRule+
+                    ' Apply any elapsed time given by the player once. Write the time as H:MM AM or PM. Carry place and weather forward as the scene progresses. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. Leave the weather blank when the scene supplies no clue. Keep plans and memories separate from the current scene.\n'+formatSceneHeader(current)+
                     (cueText?'\nUse these details from the latest player turn: '+cueText:'')
             };
         }
-        function sceneReplyText(text,previous,cue){
-            const {fields,body}=takeSceneHeader(text);
-            const scene={...previous,...fields,date:cue.date||previous.date};
-            scene.location=fields.location||narratedSceneLocation(body)||previous.location;
-            scene.weather=fields.weather||previous.weather||narratedSceneWeather(body)||'Clear';
-            const oldDate=sceneDateStamp(previous.date);
-            const before=sceneClockMinutes(previous.time), after=sceneClockMinutes(fields.time);
-            const nextDate=oldDate+86400000;
-            if(!cue.date&&!cue.time&&sceneDateStamp(fields.date)===nextDate&&before>=22*60&&after<2*60&&after+1440-before<=120){
-                scene.date=SCENE_DATE_FORMAT.format(nextDate);
+        function sceneClockStalled(history,scene){
+            const minute=sceneClockWindow(scene.time)[2];
+            if(!Number.isFinite(minute))return false;
+            let repeated=0;
+            for(let index=history.length-1;index>=0;index--){
+                const message=history[index];
+                if(message.role!=='assistant'||typeof message.text!=='string')continue;
+                const {fields}=takeSceneHeader(storyMessageText(message));
+                if(fields.date!==scene.date||sceneClockWindow(fields.time)[2]!==minute)return false;
+                if(++repeated===3)return true;
             }
-            if(scene.date===previous.date&&sceneClockWindow(scene.time)[1]<sceneClockWindow(previous.time)[0]){
-                scene.time=previous.time;
+            return false;
+        }
+        function sceneReplyText(text,previous,cue,clockStalled){
+            const {fields,body}=takeSceneHeader(text);
+            const storyText=stripSceneHeaders(body);
+            const previousDate=previous.date||(previous.time||previous.location?'Day 1':undefined);
+            const priorCalendarDate=sceneDayNumber(previousDate)?undefined:previousDate;
+            const replyCalendarDate=sceneDayNumber(fields.date)?undefined:fields.date;
+            const scene={...previous,...fields,
+                date:cue.date||priorCalendarDate||replyCalendarDate||statedSceneDate(storyText)||previousDate||fields.date};
+            const narratedTime=narratedSceneTime(storyText);
+            const [narratedStart,narratedEnd]=sceneClockWindow(narratedTime);
+            const exactNarration=Number.isFinite(narratedStart)&&narratedStart===narratedEnd;
+            const elapsed=cue.time===undefined&&!exactNarration?elapsedSceneTime(storyText,{...previous,date:previousDate}):{};
+            if(narratedTime){
+                const [start,end]=sceneClockWindow(narratedTime);
+                const [headerStart,headerEnd]=sceneClockWindow(fields.time);
+                if(!fields.time||headerEnd<start||headerStart>end||!Number.isFinite(sceneClockMinutes(fields.time))){
+                    scene.time=narratedTime;
+                }
+            }
+            if(!Number.isFinite(sceneClockMinutes(scene.time))&&scene.date===previous.date){
+                const established=sceneClockMinutes(previous.time);
+                const [start,end]=sceneClockWindow(scene.time);
+                if(established>=start&&established<=end)scene.time=previous.time;
+            }
+            scene.location=fields.location||narratedSceneLocation(body)||previous.location;
+            scene.weather=fields.weather||narratedSceneWeather(body)||previous.weather;
+            if(elapsed.time){
+                scene.time=elapsed.time;
+                if(elapsed.date&&(!sceneDayNumber(elapsed.date)||sceneDayNumber(scene.date)))scene.date=elapsed.date;
             }
             for(const field of SCENE_FIELDS)if(cue[field])scene[field]=cue[field];
-            if(cue.time===null&&!fields.time)delete scene.time;
-            scene.time||='12:00 PM';
-            const storyText=stripSceneHeaders(body);
+            if(cue.time===null&&!fields.time&&!narratedTime)delete scene.time;
+            if(!scene.date&&(scene.time||scene.location))scene.date='Day 1';
+            const before=sceneClockWindow(previous.time)[2], after=sceneClockWindow(scene.time)[2];
+            const [dawnStart,dawnEnd]=sceneClockWindow('Dawn');
+            const overnightDawn=before>=12*60&&after>=dawnStart&&after<=dawnEnd&&
+                (narratedTime==='Dawn'||cue.time==='Dawn'||narratedDaybreak(sceneNarration(storyText)));
+            if(!cue.date&&!elapsed.date&&previousDate&&scene.date===previousDate&&((before>=22*60&&after<2*60)||overnightDawn)){
+                scene.date=advanceSceneDate(previousDate,1);
+            }
+            if(cue.time===undefined&&scene.date===previousDate&&after<before)scene.time=previous.time;
+            if(clockStalled&&storyText.trim()&&cue.time===undefined&&!cue.date&&!elapsed.time&&!exactNarration&&
+                scene.date===previousDate&&sceneClockWindow(scene.time)[2]===before){
+                // The model can echo the prompt timestamp indefinitely. Use a minute for an untimed turn.
+                const next=advanceSceneTime(scene,1);
+                if(next.time)Object.assign(scene,next);
+            }
             return {text:formatSceneHeader(scene)+(storyText.trim()?'\n\n'+storyText:''),body:storyText};
+        }
+        function openingStoryGreeting(character){
+            const text=character.firstMes;
+            const scenario=character.scenario||'';
+            const greeting=takeSceneHeader(text);
+            const scene={...sceneFromHistory([{role:'assistant',text}],scenario),...recoverSceneDaybreak(greeting.fields,greeting.body)};
+            scene.date||=statedSceneDate(greeting.body)||statedSceneDate(scenario);
+            if(!SCENE_FIELDS.some(field=>scene[field]))return greeting.body;
+            scene.date||='Day 1';
+            return formatSceneHeader(scene)+(greeting.body?'\n\n'+greeting.body:'');
         }
         function stripSceneHeaders(text){
             for(let body=takeSceneHeader(text).body;body!==text;body=takeSceneHeader(text).body)text=body;
             return text;
         }
-        async function runStream(thread,text,{reply,regenerate=false}={}){
+        async function runStream(thread,text,{reply,regenerate=false,continuation=reply?.continuation===true}={}){
             if(generatingThread)return;
             generatingThread=thread;
-            updatePlayerDraftButton();
+            updateSendButtonMode();
             const sendButton=document.getElementById('send-btn');
             const char=state.characters[thread.charId];
             const win=document.getElementById('chat-window');
-            const continuation=reply&&!regenerate;
             // An older request may finish after the reader opens another story.
-            const replyActivityAt=reply?new Date().toISOString():null;
+            const replyActivityAt=reply||continuation?new Date().toISOString():null;
             sendButton.disabled=true;
             sendButton.title=continuation?'Continuing reply…':'Generating reply…';
             sendButton.setAttribute('aria-label',sendButton.title);
-            // Save a new user turn even if prompt construction fails. Edits to an existing reply
-            // are committed only after the model produces a replacement or continuation.
-            const pendingSave=reply?null:saveState();
-            const original=splitStoryReply(reply?.text||'');
-            const originalText=original.text;
-            const originalReasoning=continuation?(reply.reasoning||original.reasoning):'';
+            // Only sending text adds a user message that needs saving before generation.
+            const pendingSave=reply||continuation?null:saveState();
+            const originalText=reply?.text||'';
             const cast=storyCast(thread);
-            const pendingUser=reply?null:thread.history.at(-1);
+            const pendingUser=reply||continuation?null:thread.history.at(-1);
             let content,group;
             let completed=false,failedReasoning='';
             let streamPainting=true; // set false on finish/error so a queued animation frame can't repaint over the final state
             try{
+                const connection=storyChatConnection(thread);
                 const promptThread=regenerate?{...thread,history:thread.history.slice(0,-1)}:thread;
                 if(regenerate)invalidateRollingMemory(promptThread,reply.mid);
-                const previousScene=continuation?null:sceneFromHistory(promptThread.history,char?.scenario||'');
-                if(previousScene&&!previousScene.date){
-                    const createdAt=Date.parse(thread.createdAt);
-                    previousScene.date=statedSceneDate(promptThread.history[0]?.text||'')||
-                        statedSceneDate(char?.scenario||'')||SCENE_DATE_FORMAT.format(Number.isFinite(createdAt)?createdAt:Date.now());
+                const lastDialogue=promptThread.history.findLastIndex(message=>message.role==='user'||message.role==='assistant');
+                const priorHistory=!continuation&&promptThread.history[lastDialogue]?.role==='user'
+                    ?promptThread.history.slice(0,lastDialogue):promptThread.history;
+                const previousScene=sceneFromHistory(priorHistory,char?.scenario||'');
+                if(!previousScene.date||sceneDayNumber(previousScene.date)){
+                    previousScene.date=statedSceneDate(takeSceneHeader(promptThread.history[0]?.text||'').body)||
+                        statedSceneDate(char?.scenario||'')||previousScene.date||
+                        (previousScene.time||previousScene.location?'Day 1':undefined);
                 }
-                const timeCue=previousScene?playerSceneTime(text,previousScene):null;
-                // A regenerated reply starts from the scene before the original answer.
-                const transient=continuation?{role:'user',content:'Continue the immediately preceding assistant response exactly where it stopped. Do not repeat existing text, add a scene header, reset the scene, recap, or speak for the user. Output only the continuation.'}:
-                    sceneHeaderReminder(previousScene,timeCue);
-                if(!continuation&&cast.length>1)transient.content+='\n\n'+castTurnReminder(cast);
+                const timeCue=continuation?{}:playerSceneTime(text,previousScene);
+                if(priorHistory!==promptThread.history){
+                    previousScene.location=timeCue.location||narratedSceneLocation(text)||previousScene.location;
+                    previousScene.weather=timeCue.weather||narratedSceneWeather(text)||previousScene.weather;
+                }
+                const clockStalled=sceneClockStalled(priorHistory,previousScene);
+                const transient=sceneHeaderReminder(previousScene,timeCue);
+                const precedingReply=continuation?promptThread.history.findLast(m=>m.role==='assistant'):null;
+                if(continuation){
+                    transient.role='user';
+                    transient.content+='\n\nContinue from where the preceding reply stopped. Write the next beat as a new reply. Avoid repeating or recapping it. Leave the player’s words, actions and choices to the player.';
+                    if(cast.length>1)transient.content+=' Use the cast markers for any characters who act.';
+                }else if(cast.length>1)transient.content+='\n\n'+castTurnReminder(cast);
                 const reservedTokens=msgTokens(transient);
                 const request=buildMessages(promptThread,char,text,reservedTokens);
                 if(activeThread()===thread){
@@ -4791,8 +5066,7 @@ function scrollToBottom(force=true) {
                         win.append(group);
                     }
                     if(content){
-                        const pending=continuation?{...reply,text:originalText+' …',reasoning:originalReasoning}:
-                            {role:'assistant',text:'…',castParts:cast.length>1?[{text:'…'}]:undefined};
+                        const pending={role:'assistant',text:'…',castParts:cast.length>1?[{text:'…'}]:undefined};
                         paintChatMessageContent(content,thread,pending);
                         scrollToBottom();
                     }
@@ -4802,8 +5076,8 @@ function scrollToBottom(force=true) {
                 request.estimated+=reservedTokens;
                 if(activeThread()===thread)refreshUsage(request.estimated);
                 if(!state.threads.includes(thread))return;
-                const doStream = samplerForCurrentModel().stream !== false;
-                const response=await postChat(request.messages,doStream,state.maxTokens,undefined,{roleplay:true});
+                const doStream = samplerForCurrentModel(connection).stream !== false;
+                const response=await postChat(request.messages,doStream,state.maxTokens,undefined,{roleplay:true,connection,thread:promptThread});
                 if(doStream && !response.body)throw Error('API did not provide a stream');
                 const reader=doStream?response.body.getReader():null,decoder=new TextDecoder();
                 let buffer='',accumulated='',reasoningText='',sawDone=false,finishReason=null,streamError=null;
@@ -4812,24 +5086,17 @@ function scrollToBottom(force=true) {
                 // accumulate immediately and flushStreamRender() paints the latest text.
                 let renderQueued=false;
                 function replyContent(text){
-                    if(!continuation){
-                        const result=sceneReplyText(text,previousScene,timeCue);
-                        if(cast.length<2||!result.body.trim())return result;
-                        const parts=readCastParts(result.body,cast);
-                        if(!parts.length)return {...result,parts:[{text:result.body}]};
-                        const body=castPartsText(parts);
-                        return {text:result.text.slice(0,-result.body.length)+body,body,parts};
+                    const result=sceneReplyText(text,previousScene,timeCue,clockStalled);
+                    if(cast.length<2||!result.body.trim())return result;
+                    const parts=readCastParts(result.body,cast);
+                    if(!parts.length){
+                        const last=precedingReply?.castParts?.at(-1);
+                        const speaker=cast.find(card=>card.id===last?.charId);
+                        if(!speaker)return {...result,parts:[{text:result.body}]};
+                        parts.push({charId:speaker.id,name:speaker.name,text:result.body});
                     }
-                    const body=stripSceneHeaders(text);
-                    const parts=cast.length>1?readCastParts(body,cast):[];
-                    const joined=castContinuation(parts,body,reply.castParts);
-                    if(joined.length){
-                        const originalBody=takeSceneHeader(originalText).body;
-                        const opening=originalText.slice(0,originalText.length-originalBody.length);
-                        const combined=reply.castParts?.length?joined:[{text:originalBody},...joined];
-                        return {text:opening+castPartsText(combined),body,parts:combined};
-                    }
-                    return {text:originalText+continuationJoin(originalText,body)+body,body};
+                    const body=castPartsText(parts);
+                    return {text:result.text.slice(0,-result.body.length)+body,body,parts};
                 }
                 function flushStreamRender(force){
                     // The frame callback and the timer both target the same batch; the loser finds nothing queued.
@@ -4840,12 +5107,12 @@ function scrollToBottom(force=true) {
                     const follow=chatNearBottom(win);
                     const partialHeader=/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)?[^\]\r\n]*$/u;
                     const parsed=splitStoryReply(accumulated,force!==true);
-                    if(force!==true&&!reasoningText&&!parsed.reasoning&&/\br1\b/i.test(config.model||'')&&
+                    if(force!==true&&!reasoningText&&!parsed.reasoning&&/\br1\b/i.test(connection.model||'')&&
                         !takeSceneHeader(parsed.text).fields.time)return;
-                    const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
+                    const reasoning=reasoningText.trim()||parsed.reasoning;
                     const hasReply=parsed.text.trim()&&!partialHeader.test(parsed.text)&&!/^\s*\*{0,3}$/.test(parsed.text);
                     if(!hasReply&&!reasoning)return;
-                    const result=hasReply||continuation?replyContent(parsed.text):{text:'…',parts:cast.length>1?[{text:'…'}]:undefined};
+                    const result=hasReply?replyContent(parsed.text):{text:'…',parts:cast.length>1?[{text:'…'}]:undefined};
                     paintChatMessageContent(content,thread,{role:'assistant',text:result.text,reasoning,castParts:result.parts});
                     if(follow)scrollToBottom();
                 }
@@ -4905,16 +5172,18 @@ function scrollToBottom(force=true) {
                     flushStreamRender(true);
                 }
                 const parsed=splitStoryReply(accumulated);
-                const reasoning=[originalReasoning,reasoningText.trim()||parsed.reasoning].filter(Boolean).join('\n\n');
+                const reasoning=reasoningText.trim()||parsed.reasoning;
                 const result=replyContent(parsed.text);
                 if(!result.body.trim()){
                     failedReasoning=reasoningText.trim()||parsed.reasoning;
                     throw Error(finishReason==='length'?
-                        'The model reached the output limit before writing a story reply. Increase the response limit under Sampling or lower reasoning effort':
+                        'The model reached the output limit before writing a story reply. '+(usesNanoGPT(connection)?
+                            'Lower reasoning effort in Story settings or increase Max Response Length under Sampling.':
+                            'Increase Max Response Length under Sampling.'):
                         'The model returned no story reply');
                 }
                 const missingEnd=doStream&&!sawDone&&!finishReason;
-                if(regenerate&&missingEnd&&usesNanoGPT())throw Error('The stream ended before the replacement reply finished');
+                if(regenerate&&missingEnd&&usesNanoGPT(connection))throw Error('The stream ended before the replacement reply finished');
                 const streamWarning=finishReason==='length'?'Reply reached its output limit. Use Continue to finish it.':
                     (streamError||missingEnd)?'Reply may have been cut off. Use Continue to finish it.':'';
                 const replyNotice=streamWarning;
@@ -4927,13 +5196,14 @@ function scrollToBottom(force=true) {
                     delete reply.reasoningUnavailable;
                     if(result.parts?.length)reply.castParts=result.parts;
                     else delete reply.castParts;
-                    if(!continuation)delete reply.simState;
+                    delete reply.simState;
                     thread.updatedAt=replyActivityAt;
-                    if(reply.text!==originalText||original.reasoning)flagRememberedFacts(thread,[reply]);
+                    if(reply.text!==originalText)flagRememberedFacts(thread,[reply]);
                     invalidateRollingMemory(thread,reply.mid);
                 }else{
                     const message={role:'assistant',text:result.text,mid:genId()};
                     if(reasoning)message.reasoning=reasoning;
+                    if(continuation){message.continuation=true;thread.updatedAt=replyActivityAt;}
                     if(result.parts?.length)message.castParts=result.parts;
                     thread.history.push(message);
                 }
@@ -4957,14 +5227,18 @@ function scrollToBottom(force=true) {
                         setStatus(replyNotice,'status-warning');
                     }
                     refreshUsage(request.estimated);
-                    if(reply){renderPinnedFactsEditor();renderThreads();}
+                    if(reply)renderPinnedFactsEditor();
+                    if(reply||continuation)renderThreads();
                 }
             }catch(e){
                 streamPainting=false;
                 if(activeThread()===thread){
                     if(reply){
                         if(content?.isConnected)paintChatMessageContent(content,thread,reply);
-                        alert((regenerate?'Regeneration':'Continue')+' failed: '+e.message+'. The original reply was kept.');
+                        alert('Regeneration failed: '+e.message+'. The original reply was kept.');
+                    }else if(continuation){
+                        group?.remove();
+                        alert('Continue failed: '+e.message+'. The previous reply was kept.');
                     }else if(group?.parentElement===win){
                         const failure='Request failed: '+e.message+' (your message is in this story).';
                         paintChatMessageContent(content,thread,{role:'assistant',text:failure,reasoning:failedReasoning,castParts:cast.length>1?[{text:failure}]:undefined});
@@ -5317,8 +5591,17 @@ function scrollToBottom(force=true) {
             const cast=document.getElementById('story-cast');
             const branchNote=document.getElementById('story-cast-branch-note');
             const status=document.getElementById('story-settings-status');
+            const modelSelect=document.getElementById('story-model');
+            const reasoning=document.getElementById('story-reasoning-effort');
+            const reasoningField=document.getElementById('story-reasoning-field');
             const save=form.querySelector('[type="submit"]');
             let storyId;
+            function updateReasoningField(value){
+                const [provider,model]=selectedStoryModel(modelSelect)||[config.provider,config.model];
+                reasoningField.hidden=!usesNanoGPT({provider,baseUrl:config.baseUrl});
+                updateReasoningEffortOptions(reasoning,reasoningField.hidden?undefined:model,value);
+            }
+            modelSelect.addEventListener('change',()=>updateReasoningField(reasoning.value));
             function updateCastSave(){
                 const thread=activeThread();
                 const solo=thread?.id===storyId&&storyCast(thread).length<=1;
@@ -5338,6 +5621,8 @@ function scrollToBottom(force=true) {
                 storyId=thread.id;
                 preset.value=presetById(thread)?.id||'';
                 language.value=storyReplyLanguage(thread);
+                fillStoryModelPicker(modelSelect,thread);
+                updateReasoningField(thread.reasoningEffort);
                 pacing.checked=thread.narrativePacing===true;
                 detail.checked=thread.intimateSceneDetail===true;
                 renderCastOptions(cast,thread.charId,thread.castIds);
@@ -5365,6 +5650,8 @@ function scrollToBottom(force=true) {
                 try{
                     const saved=await saveStorySettings(thread,{
                         promptPreset:preset.value||undefined,
+                        storyModel:selectedStoryModel(modelSelect),
+                        reasoningEffort:validReasoningEffort(reasoning.value),
                         replyLanguage:language.value||undefined,
                         narrativePacing:pacing.checked||undefined,
                         intimateSceneDetail:detail.checked||undefined,
@@ -5378,7 +5665,7 @@ function scrollToBottom(force=true) {
                         setStatus(saved?'Created a multi-character branch.':'Multi-character branch is on this device. '+document.getElementById('storage-status').textContent,
                             saved?'status-good':'status-warning');
                     }else if(saved){renderThreads();setStatus('Story settings saved.','status-good');close();}
-                    else status.textContent=document.getElementById('storage-status').textContent||'Could not confirm the save.';
+                    else {renderStoryModel();status.textContent=document.getElementById('storage-status').textContent||'Could not confirm the save.';}
                 }finally{
                     save.disabled=false;
                 }
@@ -5411,7 +5698,8 @@ function scrollToBottom(force=true) {
             }
         })();
         document.getElementById('user-input').addEventListener('input',updateSendButtonMode);
-        document.getElementById('send-btn').onclick=sendMessage;
+        document.getElementById('send-btn').onclick=()=>sendMessage();
+        document.getElementById('text-back-btn').onclick=()=>sendMessage({asText:true});
         document.getElementById('composer-player-draft').onclick=draftPlayerReply;
         document.getElementById('new-thread-btn').onclick=()=>createNewThread();
         document.getElementById('auto-mem-btn').onclick=autoRemember;
@@ -5830,6 +6118,21 @@ function scrollToBottom(force=true) {
             return 'default';
         }
         const RP_REASONING_EFFORTS=new Set(['none','low','high','max']);
+        const NANO_REASONING_EFFORTS_BY_MODEL=new Map([
+            ['tencent/hy4-flash',new Set(['none','high'])]
+        ]);
+        function validReasoningEffort(value,model){
+            const supported=NANO_REASONING_EFFORTS_BY_MODEL.get(model?.trim())||RP_REASONING_EFFORTS;
+            return supported.has(value)?value:undefined;
+        }
+        function updateReasoningEffortOptions(select,model,value){
+            for(const option of select.options){
+                const unsupported=option.value!==''&&!validReasoningEffort(option.value,model);
+                option.disabled=unsupported;
+                option.hidden=unsupported;
+            }
+            select.value=validReasoningEffort(value,model)||'';
+        }
         const rpReasoningSelect=document.getElementById('sampling-reasoning-effort');
         const showThinking=document.getElementById('sampling-show-thinking');
         const SHOW_THINKING_KEY='multiverse_show_thinking';
@@ -5841,17 +6144,71 @@ function scrollToBottom(force=true) {
         }
         showThinking.checked=safeGet(localStore,SHOW_THINKING_KEY)!=='false';
         applyThinkingVisibility();
-        showThinking.addEventListener('change',()=>{
-            safeSet(localStore,SHOW_THINKING_KEY,String(showThinking.checked));
-            applyThinkingVisibility();
+        showThinking.addEventListener('change',async()=>{
+            const desired=showThinking.checked;
+            const previous=safeGet(localStore,SHOW_THINKING_KEY)!=='false';
+            showThinking.disabled=true;
+            try{
+                if(!await syncSharedModelPreferences({showThinking:desired})){
+                    safeSet(localStore,SHOW_THINKING_KEY,String(desired));
+                    applyThinkingVisibility();
+                }
+            }catch(_){
+                showThinking.checked=previous;
+                applyThinkingVisibility();
+                document.getElementById('sampling-status').textContent='Could not sync Show thinking. Reconnect and try again.';
+            }finally{
+                showThinking.disabled=false;
+            }
         });
+        let sharedPreferencesQueue=Promise.resolve(), unsupportedPreferencesServer=null;
+        function syncSharedModelPreferences(change){
+            const server=galleryCfg.url;
+            const sync=async()=>{
+                if(server!==galleryCfg.url||!galleryConnected||server===unsupportedPreferencesServer)return false;
+                const options=change?{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(change)}:{};
+                let data;
+                try{
+                    data=await galleryFetch('/api/settings/preferences',{...options,readJSON:true},6000);
+                }catch(error){
+                    if(error.status!==404&&error.status!==501)throw error;
+                    unsupportedPreferencesServer=server;
+                    return false;
+                }
+                if(server!==galleryCfg.url)return false;
+                const preferences=data.preferences;
+                if(!preferences||typeof preferences!=='object')throw Error('Invalid shared preferences');
+                if(Array.isArray(preferences.favourites)&&modelFavourites?.replaceFavourites(preferences.favourites)){
+                    renderStoryModel();
+                }
+                if(typeof preferences.showThinking==='boolean'){
+                    showThinking.checked=preferences.showThinking;
+                    safeSet(localStore,SHOW_THINKING_KEY,String(preferences.showThinking));
+                    applyThinkingVisibility();
+                }
+                return true;
+            };
+            const result=sharedPreferencesQueue.then(sync);
+            sharedPreferencesQueue=result.catch(()=>{});
+            return result;
+        }
+        let refreshingSharedModelPreferences=false;
+        async function refreshSharedModelPreferences(){
+            if(document.visibilityState!=='visible'||refreshingSharedModelPreferences)return;
+            refreshingSharedModelPreferences=true;
+            try{await syncSharedModelPreferences();}catch(_){}
+            finally{refreshingSharedModelPreferences=false;}
+        }
+        window.addEventListener('focus',refreshSharedModelPreferences);
+        document.addEventListener('visibilitychange',refreshSharedModelPreferences);
+        setInterval(refreshSharedModelPreferences,20000);
         const rpCachingCheckbox=document.getElementById('sampling-prompt-caching');
         const SAMPLER_STORAGE_KEY='multiverse_sampler_by_model_v1';
         let samplerMap={};try{samplerMap=JSON.parse(safeGet(localStore,SAMPLER_STORAGE_KEY)||'{}')}catch(_){samplerMap={}}
         const freshSampler=()=>({preset:'default',enabled:{},values:Object.fromEntries(SAMPLING_DEFS.map(d=>[d.key,d.defaultValue])),stream:true,advancedApi:false});
         const samplerKey=(provider=config.provider,model=config.model,base=config.baseUrl)=>`${provider}|${model||base}`;
         let uiSamplerKey=samplerKey();
-        function samplerForCurrentModel(){return samplerMap[samplerKey()]||freshSampler()}
+        function samplerForCurrentModel(connection=config){return samplerMap[samplerKey(connection.provider,connection.model,connection.baseUrl)]||freshSampler()}
         function saveSamplerConfig(){safeSet(localStore,SAMPLER_STORAGE_KEY,JSON.stringify(samplerMap));}
         function renderSamplerControls(){
             const host=document.getElementById('sampling-controls');host.replaceChildren();
@@ -5875,7 +6232,7 @@ function scrollToBottom(force=true) {
             document.getElementById('sampling-stream').checked=s.stream!==false;
             if(rpReasoningSelect){
                 rpReasoningSelect.closest('.studio-field').hidden=!usesNanoGPT();
-                rpReasoningSelect.value=RP_REASONING_EFFORTS.has(s.reasoningEffort)?s.reasoningEffort:'';
+                updateReasoningEffortOptions(rpReasoningSelect,config.model,s.reasoningEffort);
             }
             if(rpCachingCheckbox){
                 rpCachingCheckbox.closest('.studio-field').hidden=!usesNanoGPT();
@@ -5944,7 +6301,8 @@ function scrollToBottom(force=true) {
         });
         rpReasoningSelect?.addEventListener('change',()=>{
             const sampler=samplerForCurrentModel();
-            if(usesNanoGPT()&&RP_REASONING_EFFORTS.has(rpReasoningSelect.value))sampler.reasoningEffort=rpReasoningSelect.value;
+            const effort=usesNanoGPT()&&validReasoningEffort(rpReasoningSelect.value,config.model);
+            if(effort)sampler.reasoningEffort=effort;
             else delete sampler.reasoningEffort;
             samplerMap[samplerKey()]=sampler;
             saveSamplerConfig();
@@ -6735,6 +7093,10 @@ async function galleryConnectionReady(){
     document.dispatchEvent(new Event('multiverse-gallery-connected'));
     expressionResetRemoteCache();
     if(state.activeCharId)expressionLoadPack(state.activeCharId).then(()=>{if(state.activeCharId)displayChat({preserveScroll:true});}).catch(e=>console.warn('Expression pack unavailable',e));
+    void syncSharedModelPreferences({initial:{
+        favourites:modelFavourites?.getFavourites()||[],
+        showThinking:safeGet(localStore,SHOW_THINKING_KEY)!=='false'
+    }}).catch(()=>{});
     try{await loadServerConnectionSettings();}catch(settingsError){
         document.getElementById('cfg-server-status').textContent='Server settings unavailable: '+settingsError.message+' (update multiverse_gallery_server.py for this feature).';
     }

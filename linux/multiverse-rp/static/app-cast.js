@@ -112,14 +112,6 @@ function castPartsText(parts,labelNarration=false){
     }).join('\n\n');
 }
 
-function castContinuation(parts,body,existingParts){
-    if(!existingParts?.length)return parts;
-    if(parts.length)return [...existingParts,...parts];
-    if(!body.trim())return existingParts;
-    const last=existingParts.at(-1);
-    return [...existingParts.slice(0,-1),{...last,text:last.text+continuationJoin(last.text,body)+body}];
-}
-
 function renderCastReply(host,message){
     const header=takeSceneHeader(message.text);
     const opening=message.text.slice(0,message.text.length-header.body.length).trim();

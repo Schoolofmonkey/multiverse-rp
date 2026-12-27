@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 _JOBS = {}
 _LOCK = threading.RLock()
 _MAX_IMAGE = 12 * 1024 * 1024
+_MAX_PLAYER_REFERENCE = 1024 * 1024  # Base64 from the 768px persona image.
 _MAX_GREETING = 25 * 1024 * 1024
 _GREETING_FRAMES = {5: 124, 10: 243, 15: 362}  # H3 takes 17n + 5 frames at 24 FPS.
 _EXPRESSION_REFERENCE_BOOST = 0.75
@@ -98,10 +99,62 @@ def _validate_workflow(workflow, reference):
     if not reference and '%char_avatar%' in source:
         raise ValueError('The text-to-image portrait workflow cannot use %char_avatar%')
 
-def _upload_greeting_frame(url, avatar):
+def _player_reference_targets(workflow):
+    if not isinstance(workflow, dict):
+        return {}
+
+    def connected(inputs, name, kind):
+        link = inputs.get(name)
+        if not isinstance(link, list) or len(link) != 2:
+            return None
+        node = workflow.get(str(link[0]))
+        if isinstance(node, dict) and node.get('class_type') == kind and isinstance(node.get('inputs'), dict):
+            return str(link[0]), node['inputs']
+        return None
+
+    targets = {}
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get('class_type') != 'KSampler':
+            continue
+        inputs = node.get('inputs')
+        if not isinstance(inputs, dict):
+            continue
+        patch = connected(inputs, 'model', 'Krea2EditModelPatch')
+        positive = connected(inputs, 'positive', 'Krea2EditGroundedEncode')
+        if not patch or not positive:
+            continue
+        patch_id, patch_inputs = patch
+        positive_id, positive_inputs = positive
+        primary = patch_inputs.get('source_image')
+        loader = connected(patch_inputs, 'source_image', 'ETN_LoadImageBase64')
+        if (not patch_inputs.get('vae') or not loader or loader[1].get('image') != '%char_avatar%' or
+                positive_inputs.get('image') != primary or 'source_image_b' in patch_inputs or
+                'source_latent_b' in patch_inputs or 'image_b' in positive_inputs):
+            continue
+        negative = connected(inputs, 'negative', 'Krea2EditGroundedEncode')
+        if negative and negative[1].get('image') == primary:
+            if 'image_b' in negative[1]:
+                continue
+            targets[negative[0]] = 'image_b'
+        targets[patch_id] = 'source_image_b'
+        targets[positive_id] = 'image_b'
+    return targets
+
+
+def _attach_player_reference(workflow, targets, filename):
+    new_id = 1
+    while str(new_id) in workflow:
+        new_id += 1
+    node_id = str(new_id)
+    workflow[node_id] = {'class_type': 'LoadImage', 'inputs': {'image': filename}}
+    for key, field in targets.items():
+        workflow[key]['inputs'][field] = [node_id, 0]
+
+
+def _upload_reference_image(url, avatar, label):
     image=base64.b64decode(_avatar(avatar))
     ext='png' if image.startswith(b'\x89PNG\r\n\x1a\n') else 'webp' if image.startswith(b'RIFF') else 'jpg'
-    filename='MultiverseGreeting-'+uuid.uuid4().hex+'.'+ext
+    filename='Multiverse'+label+'-'+uuid.uuid4().hex+'.'+ext
     boundary=uuid.uuid4().hex
     body=(
         f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\ntemp\r\n'
@@ -110,7 +163,7 @@ def _upload_greeting_frame(url, avatar):
     ).encode()+image+f'\r\n--{boundary}--\r\n'.encode()
     result=json.loads(_api(url,'/upload/image',body,30,content_type='multipart/form-data; boundary='+boundary))
     if result.get('type')!='temp' or result.get('name')!=filename or result.get('subfolder'):
-        raise ValueError('ComfyUI did not accept the greeting’s first frame.')
+        raise ValueError('ComfyUI did not accept the reference image.')
     return filename+' [temp]'
 
 def _worker(job_id, config, args, folder):
@@ -119,10 +172,14 @@ def _worker(job_id, config, args, folder):
         with _LOCK:_JOBS[job_id]['status']='running'
         replacements={'%prompt%':args['prompt'],'%width%':args['width'],'%height%':args['height'],'%seed%':args['seed']}
         if is_video:
-            replacements['%first_frame%']=_upload_greeting_frame(config['url'],args['avatar'])
+            replacements['%first_frame%']=_upload_reference_image(config['url'],args['avatar'],'Greeting')
             replacements['%frames%']=_GREETING_FRAMES[args['duration']]
         elif args.get('avatar'):replacements['%char_avatar%']=_avatar(args['avatar'])
-        prompt=_substitute(copy.deepcopy(config['workflow']),replacements)
+        workflow=copy.deepcopy(config['workflow'])
+        if args.get('playerAvatar'):
+            filename=_upload_reference_image(config['url'],args['playerAvatar'],'Player')
+            _attach_player_reference(workflow,config['playerTargets'],filename)
+        prompt=_substitute(workflow,replacements)
         # Let expressions depart from the source pose without changing the saved workflow.
         for node in prompt.values():
             if not isinstance(node,dict):continue
@@ -205,6 +262,7 @@ def handle(handler, method, root, settings_path):
             portrait, source = _portrait_settings(cfg)
             return handler.as_json(200,{'url':cfg.get('url',''),'workflow':cfg.get('workflow'),
                                         'portraitWorkflow':portrait,'portraitWorkflowSource':source,
+                                        'playerReference':bool(_player_reference_targets(cfg.get('workflow'))),
                                         'greetingVideoWorkflow':_GREETING_WORKFLOW_PATH.is_file()})
         if method=='PUT' and pathname=='/api/imagegen/settings':
             length=int(handler.headers.get('Content-Length','0'))
@@ -224,7 +282,7 @@ def handle(handler, method, root, settings_path):
             return handler.as_json(200,{'connected':True,'comfy':bool(result)})
         if method=='POST' and pathname=='/api/imagegen/generate':
             length=int(handler.headers.get('Content-Length','0'))
-            if length<1 or length>17*1024*1024:return handler.error(413,'Image generation request too large')
+            if length<1 or length>17*1024*1024+_MAX_PLAYER_REFERENCE:return handler.error(413,'Image generation request too large')
             args=json.loads(handler.rfile.read(length))
             cfg=_load(cfg_path)
             mode=args.setdefault('mode','scene')
@@ -242,6 +300,14 @@ def handle(handler, method, root, settings_path):
             if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=6000:raise ValueError('Prompt must be between 1 and 6000 characters')
             if not isinstance(avatar,str) or (use_reference and not avatar) or len(avatar)>17*1024*1024:
                 raise ValueError('Missing or oversized character avatar')
+            player_avatar=args.get('playerAvatar','')
+            player_targets={}
+            if player_avatar:
+                if mode!='scene' or not isinstance(player_avatar,str) or len(player_avatar)>_MAX_PLAYER_REFERENCE:
+                    raise ValueError('Invalid player portrait for this image-generation request')
+                player_targets=_player_reference_targets(workflow)
+                if not player_targets:
+                    raise ValueError('The scene workflow has no supported second image reference')
             def integer(key, default, low, high):
                 raw=args.get(key,default)
                 if isinstance(raw,bool) or not isinstance(raw,int) or not low<=raw<=high:raise ValueError('Invalid '+key)
@@ -260,7 +326,7 @@ def handle(handler, method, root, settings_path):
                     for ident in list(_JOBS)[:250]:
                         if _JOBS[ident]['status'] in ('complete','error'):_JOBS.pop(ident,None)
                 _JOBS[job_id]={'status':'queued','character':folder.name if folder else ''}
-            threading.Thread(target=_worker,args=(job_id,{'url':cfg['url'],'workflow':workflow},args,folder),daemon=True).start()
+            threading.Thread(target=_worker,args=(job_id,{'url':cfg['url'],'workflow':workflow,'playerTargets':player_targets},args,folder),daemon=True).start()
             return handler.as_json(202,{'jobId':job_id,'status':'queued'})
         if method=='GET' and pathname.startswith('/api/imagegen/jobs/'):
             ident, _, media_type=pathname[len('/api/imagegen/jobs/'):].partition('/')

@@ -134,6 +134,7 @@ class PortableHandler(BaseGallery):
             '/static/tailwind-lite.css': ('tailwind-lite.css', 'text/css; charset=utf-8'),
             '/static/app.js': ('app.js', 'text/javascript; charset=utf-8'),
             '/static/app-cast.js': ('app-cast.js', 'text/javascript; charset=utf-8'),
+            '/static/model-favourites.js': ('model-favourites.js', 'text/javascript; charset=utf-8'),
             '/static/app-creator.js': ('app-creator.js', 'text/javascript; charset=utf-8'),
             '/static/app-greeting-generator.js': ('app-greeting-generator.js', 'text/javascript; charset=utf-8'),
             '/static/app-expression-generator.js': ('app-expression-generator.js', 'text/javascript; charset=utf-8'),

@@ -252,7 +252,83 @@ def normalize_connection_settings(payload):
     return {'config': result, 'maxTokens': max_tokens, 'sampling': sampling, 'apiKeyStored': bool(store_key and raw_key)}
 
 
+def normalize_favourite(item):
+    if not isinstance(item, dict):
+        raise ValueError('Invalid model favourite')
+    limits = {'connection': 600, 'id': 256, 'name': 300}
+    for key, limit in limits.items():
+        value = item.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ValueError('Invalid model favourite ' + key)
+    provider, separator, endpoint = item['connection'].partition('|')
+    url = urlsplit(endpoint)
+    if (not separator or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', provider)
+            or url.scheme not in ('http', 'https')
+            or not url.hostname or url.username is not None or url.password is not None
+            or url.query or url.fragment):
+        raise ValueError('Invalid model favourite connection')
+    return {key: item[key] for key in limits}
+
+
+def update_shared_preferences(current, request):
+    preferences = dict(current)
+    if set(request) == {'initial'}:
+        initial = request['initial']
+        if not isinstance(initial, dict) or initial.keys() - {'favourites', 'showThinking'}:
+            raise ValueError('Invalid starting preferences')
+        if 'favourites' in initial and 'favourites' not in preferences:
+            favourites = initial['favourites']
+            if not isinstance(favourites, list) or len(favourites) > 256:
+                raise ValueError('Invalid list of model favourites')
+            items = [normalize_favourite(item) for item in favourites]
+            unique = {(item['connection'], item['id']): item for item in items}
+            preferences['favourites'] = list(unique.values())
+        if 'showThinking' in initial and 'showThinking' not in preferences:
+            if type(initial['showThinking']) is not bool:
+                raise ValueError('Invalid Show thinking preference')
+            preferences['showThinking'] = initial['showThinking']
+    elif set(request) == {'item', 'starred'} and type(request['starred']) is bool:
+        item = normalize_favourite(request['item'])
+        favourites = [saved for saved in preferences.get('favourites', [])
+                      if (saved['connection'], saved['id']) != (item['connection'], item['id'])]
+        if request['starred']:
+            favourites.append(item)
+        preferences['favourites'] = favourites
+    elif set(request) == {'showThinking'} and type(request['showThinking']) is bool:
+        preferences['showThinking'] = request['showThinking']
+    else:
+        raise ValueError('Invalid shared preference update')
+    if len(preferences.get('favourites', [])) > 256 or len(json.dumps(preferences)) > 64000:
+        raise ValueError('Too many model favourites')
+    return preferences
+
+
 def make_handler(root: Path, key: str, settings_path: Path):
+    settings_lock = threading.Lock()
+
+    def read_settings():
+        try:
+            data = json.loads(settings_path.read_text(encoding='utf8'))
+        except FileNotFoundError:
+            return {}
+        if not isinstance(data, dict):
+            raise ValueError('Saved settings must be an object')
+        return data
+
+    def write_settings(data):
+        settings_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix='.connection-', dir=settings_path.parent)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf8') as fh:
+                os.chmod(name, 0o600)
+                json.dump(data, fh, ensure_ascii=False)
+                fh.write('\n')
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(name, settings_path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+
     # Thumbnail cache lives beside the other private state (never inside the character data root, so it cannot
     # collide with a character folder name and is not part of the gallery that gets listed/backed up).
     thumb_dir = settings_path.parent / 'thumbnails'
@@ -441,13 +517,17 @@ def make_handler(root: Path, key: str, settings_path: Path):
                 if not self.authorized(): return
                 return handle_comfy_imagegen(self, 'GET', root, settings_path)
             if not self.authorized():return
-            if urlsplit(self.path).path == '/api/settings':
+            path = urlsplit(self.path).path
+            if path in ('/api/settings', '/api/settings/preferences'):
                 try:
-                    if not settings_path.exists(): return self.as_json(200, {'saved': False})
-                    data = json.loads(settings_path.read_text(encoding='utf8'))
+                    data = read_settings()
+                    if path == '/api/settings/preferences':
+                        return self.as_json(200, {'preferences': data.get('sharedPreferences', {})})
+                    if 'config' not in data:
+                        return self.as_json(200, {'saved': False})
                     return self.as_json(200, {'saved': True, **data})
                 except (OSError, ValueError, TypeError):
-                    return self.error(500, 'Could not read saved connection settings')
+                    return self.error(500, 'Could not read saved settings')
             try: kind, name, iid = self.route()
             except ValueError as ex: return self.error(400,str(ex))
             if kind == 'health': return self.as_json(200,{'ok':True,'service':'Multiverse RP gallery','version':6,'directoryLayout':'char/Character Name/'})
@@ -500,7 +580,8 @@ def make_handler(root: Path, key: str, settings_path: Path):
                 if not self.authorized(): return
                 return handle_comfy_imagegen(self, 'PUT', root, settings_path)
             if not self.authorized(): return
-            if urlsplit(self.path).path != '/api/settings':
+            path = urlsplit(self.path).path
+            if path not in ('/api/settings', '/api/settings/preferences'):
                 return self.error(404, 'Unknown settings endpoint')
             try:
                 length = int(self.headers.get('Content-Length', '0'))
@@ -509,30 +590,33 @@ def make_handler(root: Path, key: str, settings_path: Path):
             if length < 1 or length > SETTINGS_MAX_BYTES:
                 return self.error(413, 'Settings payload too large')
             try:
-                data = json.loads(self.rfile.read(length).decode('utf8'))
-                normalized = normalize_connection_settings(data)
-            except (UnicodeDecodeError, ValueError, TypeError) as ex:
+                request = json.loads(self.rfile.read(length).decode('utf8'))
+                if not isinstance(request, dict):
+                    raise ValueError('Settings must be an object')
+                normalized = normalize_connection_settings(request) if path == '/api/settings' else None
+            except (ValueError, TypeError) as ex:
                 return self.error(400, str(ex))
-            # Atomic write with owner-only file permissions; never placed under the web root.
-            tmp_name = None
             try:
-                settings_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                fd, tmp_name = tempfile.mkstemp(prefix='.connection-', dir=settings_path.parent)
-                with os.fdopen(fd, 'w', encoding='utf8') as fh:
-                    os.chmod(tmp_name, 0o600)
-                    json.dump(normalized, fh, ensure_ascii=False)
-                    fh.write('\n')
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                os.replace(tmp_name, settings_path)
-                tmp_name = None
-            except OSError as ex:
-                return self.error(500, 'Cannot save settings: ' + str(ex))
-            finally:
-                if tmp_name:
-                    try: os.unlink(tmp_name)
-                    except OSError: pass
-            return self.as_json(200, {'saved': True, 'apiKeyStored': normalized['apiKeyStored']})
+                with settings_lock:
+                    current = read_settings()
+                    preferences = current.get('sharedPreferences', {})
+                    if normalized is None:
+                        try:
+                            updated = update_shared_preferences(preferences, request)
+                        except (ValueError, TypeError) as ex:
+                            return self.error(400, str(ex))
+                        if updated != preferences:
+                            current['sharedPreferences'] = updated
+                            write_settings(current)
+                        result = {'preferences': updated}
+                    else:
+                        if 'sharedPreferences' in current:
+                            normalized['sharedPreferences'] = preferences
+                        write_settings(normalized)
+                        result = {'saved': True, 'apiKeyStored': normalized['apiKeyStored']}
+            except (OSError, ValueError, TypeError):
+                return self.error(500, 'Could not save settings')
+            return self.as_json(200, result)
 
         def do_POST(self):
             vector_path = urlsplit(self.path).path

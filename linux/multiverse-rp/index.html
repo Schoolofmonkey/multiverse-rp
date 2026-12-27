@@ -73,15 +73,30 @@
   border-color:var(--accent);background:var(--accent-soft)
 }
 #composer-gallery-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#text-back-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex:none;width:44px;height:44px;padding:0;font-size:22px
+}
+#text-back-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:420px){
   #composer-gallery-toggle{width:44px;padding:0}
   #composer-gallery-toggle .composer-gallery-label{display:none}
+}
+@media(max-width:400px){
+  body:not(:has(#multiverse-android-app-settings)) .studio-composer > .items-end{flex-wrap:wrap}
+  body:not(:has(#multiverse-android-app-settings)) .studio-composer > .items-end > .composer-input{
+    order:-1;flex:0 0 100%
+  }
+  body:not(:has(#multiverse-android-app-settings)) .studio-composer #emoji-button{margin-inline-start:auto}
 }
 @media(max-width:800px){
   body:has(#multiverse-android-app-settings) #composer-gallery-toggle{
     width:32px;min-width:32px;height:30px;padding:0;border-radius:8px
   }
   body:has(#multiverse-android-app-settings) #composer-gallery-toggle .composer-gallery-label{display:none}
+  body:has(#multiverse-android-app-settings) #text-back-btn{
+    width:32px;height:30px;border-radius:8px;font-size:17px
+  }
 }
 #character-import-review {width:min(calc(100% - 24px),660px);max-height:88dvh;margin:auto;overflow:auto;padding:18px;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:16px;}
 #character-import-review::backdrop {background:rgba(0,0,0,.65);}
@@ -235,6 +250,10 @@
       <select id="new-story-lead" class="setting-input"></select>
     </label>
     <fieldset id="new-story-styles" aria-label="Story style"></fieldset>
+    <div class="setting-block">
+      <label class="setting-label" for="new-story-model">Chat model</label>
+      <select id="new-story-model" class="setting-input"><option value="">Use app default</option></select>
+    </div>
     <details id="new-story-cast-details">
       <summary>Cast</summary>
       <div class="cast-options" id="new-story-cast" aria-label="Add characters to this story"></div>
@@ -553,6 +572,20 @@
 </div>
 </div>
 </div>
+<div class="max-w-5xl mx-auto space-y-3" style="margin-top:16px">
+  <div>
+    <label class="setting-label" for="persona-physical-description">Physical description for images</label>
+    <textarea class="setting-input" rows="3" maxlength="1600" id="persona-physical-description" placeholder="Height, build, hair, skin tone, tattoos, scars…"></textarea>
+    <p class="setting-note">Optional. Save with your Persona details above. Scene clothing follows the story.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-3">
+    <img id="persona-scene-reference-preview" class="w-16 h-16 rounded-2xl object-cover" alt="Player scene portrait" hidden>
+    <label class="setting-label" for="persona-scene-reference-file">Scene portrait</label>
+    <input type="file" accept="image/png,image/jpeg,image/webp" id="persona-scene-reference-file" aria-describedby="persona-scene-reference-status">
+    <button type="button" class="setting-btn secondary" id="persona-scene-reference-clear" disabled>Use chat portrait</button>
+    <span class="setting-note" id="persona-scene-reference-status" role="status"></span>
+  </div>
+</div>
 </div><div class="settings-section hidden" id="lore-panel">
 <div class="max-w-5xl mx-auto flex items-center justify-between mb-3">
 <p class="text-xs font-bold text-emerald-400 uppercase">World Lorebook</p>
@@ -601,7 +634,13 @@ Enable Author's Note
 <div><label class="setting-label" for="cfg-provider">Provider</label>
 <select class="setting-input" id="cfg-provider"><option value="">Choose a provider…</option></select></div>
 <div class="md:col-span-2"><label class="setting-label" for="cfg-base">API base URL</label><input class="setting-input" id="cfg-base" spellcheck="false"/></div>
-<div><label class="setting-label" for="cfg-model">Model ID</label><input class="setting-input" id="cfg-model" list="model-options" placeholder="Enter a model ID or browse models" spellcheck="false"/><datalist id="model-options"></datalist></div>
+<div><label class="setting-label" for="cfg-model">Model ID</label>
+<div class="flex items-center gap-2">
+<input class="setting-input" id="cfg-model" list="model-options" placeholder="Enter a model ID or browse models" spellcheck="false" style="min-width:0"/>
+<button class="setting-btn secondary" id="cfg-model-favourite-toggle" type="button" aria-label="Favourite entered model" aria-pressed="false" disabled>☆</button>
+</div><datalist id="model-options"></datalist>
+<label class="setting-label" for="cfg-model-favourites" style="margin-top:8px">Model favourites</label>
+<select class="setting-input" id="cfg-model-favourites" disabled><option value="">No favourites yet</option></select></div>
 <div><label class="setting-label" for="cfg-key">API key or access token</label><input autocomplete="off" class="setting-input" id="cfg-key" placeholder="Enter your provider credential" type="password"/></div>
 <div class="flex flex-col justify-end gap-2"><label class="text-xs text-slate-300"><input class="mr-2" id="cfg-remember" type="checkbox"/>Remember key on this browser</label><span class="setting-note">Browser-stored keys are not secure against other local users or malicious scripts.</span></div>
 <div><label class="setting-label" for="cfg-context">Maximum context tokens</label><input class="setting-input" id="cfg-context" max="1000000" min="4096" step="1024" type="number"/></div>
@@ -733,7 +772,7 @@ Enable Author's Note
 </section>
 <section class="settings-section hidden" id="imagegen-panel" aria-label="ComfyUI Image Generation">
 <h3 class="section-title">ComfyUI Image Generation</h3>
-<p class="comfy-help"><code>/sd scene</code> illustrates the current scene using established details such as body type, hair, and tattoos. <code>/sd face</code> or <code>/sd portrait</code> makes a close-up. Both ask your chat model to prepare a prompt. <code>/sd</code> followed by your own description sends it directly. The profile picture supplies facial identity. Images save to Gallery.</p>
+<p class="comfy-help"><code>/sd scene</code> depicts the people and setting in the current scene. <code>/sd scene user</code> adds your persona using your scene portrait or profile picture. <code>/sd face</code> or <code>/sd portrait</code> makes a close-up. <code>/sd</code> followed by your own description sends it directly to ComfyUI. Images save to Gallery.</p>
 <div class="comfy-card">
 <label>ComfyUI server URL<input id="comfy-url" type="url" spellcheck="false"></label>
 <label>ComfyUI API workflow JSON<input id="comfy-workflow-file" type="file" accept=".json,application/json"></label>
@@ -819,7 +858,7 @@ Enable Author's Note
 <p class="setting-note" id="sampling-reasoning-help">Applies to NanoGPT roleplay replies. Available levels depend on the model and route.</p>
 </div>
 <div class="studio-field">
-<label class="toggle-row"><input id="sampling-show-thinking" type="checkbox" checked><span><strong>Show thinking</strong><small>Show a collapsed panel when a reply includes thinking text. Applies to all chats on this device.</small></span></label>
+<label class="toggle-row"><input id="sampling-show-thinking" type="checkbox" checked><span><strong>Show thinking</strong><small>Show a collapsed panel when a reply includes thinking text. Shared across devices connected to this server.</small></span></label>
 </div>
 <div class="studio-field" id="sampling-prompt-caching-row" hidden>
 <label class="setting-label" for="sampling-prompt-caching"><input id="sampling-prompt-caching" type="checkbox" aria-describedby="sampling-prompt-caching-help"> Use paid cache-capable routing</label>
@@ -919,7 +958,7 @@ Enable Author's Note
 <div class="rp-bubble-actions"><button type="button" class="setting-btn secondary" id="rp-bubble-reset-all">Restore both bubble defaults</button></div>
 </div>
 </section></div>
-</aside><div aria-hidden="true" class="settings-backdrop hidden" id="settings-backdrop"></div><div id="story-context-bar"><span class="context-indicator"></span> <span id="story-context-text">Your story, uninterrupted.</span></div><div class="studio-chat" id="chat-window"></div>
+</aside><div aria-hidden="true" class="settings-backdrop hidden" id="settings-backdrop"></div><div id="story-context-bar"><span class="context-indicator"></span> <span id="story-context-text">Your story, uninterrupted.</span> <span id="story-model-label" hidden></span></div><div class="studio-chat" id="chat-window"></div>
 <div class="studio-composer">
 <div id="comfy-chat-progress" class="comfy-chat-progress hidden" role="status" aria-live="polite" aria-atomic="true">
 <div class="comfy-chat-progress-top"><span class="comfy-chat-spinner" aria-hidden="true"></span><span id="comfy-chat-progress-text">Preparing image generation…</span><button id="comfy-chat-progress-dismiss" class="comfy-progress-dismiss" type="button" aria-label="Dismiss image generation status">✕</button></div>
@@ -945,10 +984,11 @@ Enable Author's Note
     <button type="button" id="composer-player-draft" title="Draft a reply as your persona" aria-label="Draft a reply as your persona" disabled><span aria-hidden="true">✦</span><span class="composer-draft-label">Draft reply</span></button>
   </div>
 </details>
-<div class="flex-grow relative">
+<div class="composer-input flex-grow relative">
 <textarea class="w-full bg-slate-900 border border-slate-700 outline-none" id="user-input" aria-label="Write a message" placeholder="Write a message…" rows="1"></textarea>
 </div>
 <button type="button" id="emoji-button" aria-label="Insert emoji" aria-expanded="false" aria-controls="emoji-picker" title="Insert emoji">😊</button>
+<button type="button" id="text-back-btn" class="icon-btn" aria-label="Send in texting mode" title="Texting mode" disabled><span aria-hidden="true">📱</span></button>
 <button type="button" aria-label="Send your message" title="Send your message" id="send-btn">▶</button>
 </div>
 </div>
@@ -998,6 +1038,17 @@ Enable Author's Note
         <label class="setting-label" for="story-reply-language">AI response language</label>
         <select class="setting-input" id="story-reply-language"><option value="">Auto</option></select>
       </div>
+    </div>
+    <div class="setting-block">
+      <label class="setting-label" for="story-model">Chat model</label>
+      <select id="story-model" class="setting-input"><option value="">Use app default</option></select>
+    </div>
+    <div class="setting-block" id="story-reasoning-field" hidden>
+      <label class="setting-label" for="story-reasoning-effort">Reasoning effort</label>
+      <select class="setting-input" id="story-reasoning-effort" aria-describedby="story-reasoning-help">
+        <option value="">Use model settings</option><option value="none">Off</option><option value="low">Low</option><option value="high">High</option><option value="max">Max</option>
+      </select>
+      <p class="setting-note" id="story-reasoning-help">Applies to NanoGPT replies in this story. Supported levels vary by model.</p>
     </div>
     <div class="author-note-toggle">
       <label for="story-narrative-pacing"><input id="story-narrative-pacing" type="checkbox"/>Narrative Pacing</label>
@@ -1222,9 +1273,10 @@ Enable Author's Note
 <script src="static/site-config.js?v=40"></script>
 <script id="comfy-default-json" type="application/json">{"29": {"inputs": {"filename_prefix": "SillyTavern_Krea2_Identity", "images": ["54", 0]}, "class_type": "SaveImage", "_meta": {"title": "Save Image", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "53": {"inputs": {"seed": "%seed%", "steps": 10, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1, "model": ["79", 0], "positive": ["84", 0], "negative": ["85", 0], "latent_image": ["82", 0]}, "class_type": "KSampler", "_meta": {"title": "KSampler", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "54": {"inputs": {"samples": ["53", 0], "vae": ["57", 0]}, "class_type": "VAEDecode", "_meta": {"title": "VAE Decode", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "55": {"inputs": {"unet_name": "krea2Sickrealism_v40_int8.safetensors", "weight_dtype": "default"}, "class_type": "UNETLoader", "_meta": {"title": "Load Diffusion Model", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "56": {"inputs": {"clip_name": "qwen3vl_4b_fp8_scaled.safetensors", "type": "krea2", "device": "default"}, "class_type": "CLIPLoader", "_meta": {"title": "Load CLIP", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "57": {"inputs": {"vae_name": "qwen_image_vae.safetensors"}, "class_type": "VAELoader", "_meta": {"title": "Load VAE", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "71": {"inputs": {"lora_name": "krea2_identity_edit_v1_2.safetensors", "strength_model": 1, "model": ["55", 0]}, "class_type": "LoraLoaderModelOnly", "_meta": {"title": "Load LoRA", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "73": {"inputs": {"pixels": ["113", 0], "vae": ["57", 0]}, "class_type": "VAEEncode", "_meta": {"title": "VAE Encode", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "79": {"inputs": {"ref_boost": 4, "ref_boost_a": 1, "fit_mode": "fit", "ref_position": "aligned (trained)", "ref_position_a": "aligned (trained)", "model": ["71", 0], "source_latent": ["73", 0], "vae": ["57", 0], "source_image": ["113", 0], "target_latent": ["82", 0]}, "class_type": "Krea2EditModelPatch", "_meta": {"title": "Krea2 Edit (source patch)"}}, "82": {"inputs": {"width": "%width%", "height": "%height%", "batch_size": 1}, "class_type": "EmptySD3LatentImage", "_meta": {"title": "EmptySD3LatentImage", "cnr_id": "comfy-core", "ver": "0.26.0"}}, "84": {"inputs": {"prompt": "%prompt%", "grounding_px": 768, "system_prompt": "", "clip": ["56", 0], "image": ["113", 0]}, "class_type": "Krea2EditGroundedEncode", "_meta": {"title": "Krea2 Edit (grounded encode)"}}, "85": {"inputs": {"prompt": "", "grounding_px": 768, "system_prompt": "", "clip": ["56", 0], "image": ["113", 0]}, "class_type": "Krea2EditGroundedEncode", "_meta": {"title": "negative (leave empty)"}}, "113": {"inputs": {"image": "%char_avatar%"}, "class_type": "ETN_LoadImageBase64", "_meta": {"title": "Load Image (Base64)"}}}</script>
 <script src="static/app-cast.js?v=64-public"></script>
-<script src="static/app.js?v=64.4-turns"></script>
+<script src="static/model-favourites.js?v=64-shared-preferences"></script>
+<script src="static/app.js?v=64.5"></script>
 <script src="static/app-voice.js?v=64-public"></script>
-<script src="static/app-comfy.js?v=64-public"></script>
+<script src="static/app-comfy.js?v=64-scene-user"></script>
 <script src="static/app-greeting-generator.js?v=64-public"></script>
 <script src="static/app-creator.js?v=64-public"></script>
 <script src="static/app-expression-generator.js?v=64-public"></script>
