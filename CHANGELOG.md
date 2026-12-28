@@ -1,3 +1,19 @@
+# Multiverse RP v64.6
+
+## Frontend maintenance
+
+- The scene clock, reply parsing, chat formatting and Copy, prompt assembly, portrait cropping, sampling, story import/export, and several interface controls now live in separate scripts.
+- Literal `<think>` tags in dialogue and code stay in the visible reply. Model reasoning still appears under **Thinking**.
+- Before-and-after checks covered provider request bodies, older story exports and their cast and memory links, cropped images, clipboard formats, and saved interface preferences.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the full frontend. Update `index.html` and the entire `static` directory together, following the install guide in the ZIP.
+- **Windows Portable** includes the updated frontend and local server. Close the old server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. Update that server and reload the app to get the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.5
 
 ## Chat and story settings

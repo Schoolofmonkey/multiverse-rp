@@ -71,89 +71,6 @@
         const safeUrl = s => String(s || '').startsWith('data:image/') || /^https?:\/\//i.test(s || '') ? s : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzIyMzc1ZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQxNWI5OCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiByeD0iMjgiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI5MCIgY3k9IjczIiByPSIyOSIgZmlsbD0iI2FiYzBlOSIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjggMTY0IFEzMCAxMTAgOTAgMTEwIFExNTAgMTEwIDE1MiAxNjQiIGZpbGw9IiNhYmMwZTkiIG9wYWNpdHk9Ii41NSIvPjwvc3ZnPg==';
         let editCharAvatar = null;
         let editSceneReference='';
-        const AVATAR_CROP_MODES={square:{w:512,h:512,label:'Square 1:1'},portrait45:{w:640,h:800,label:'Portrait 4:5'},portrait34:{w:768,h:1024,label:'Portrait 3:4'}};
-        const avatarCropState={source:'',img:null,mode:'portrait45',zoom:1,panX:0,panY:0,callback:null,title:'Crop character portrait',host:null};
-        function avatarCropLayout(){
-            const mode=AVATAR_CROP_MODES[avatarCropState.mode]||AVATAR_CROP_MODES.portrait45;
-            const stage=document.getElementById('avatar-crop-stage');
-            const wrap=document.querySelector('#avatar-crop-modal .crop-stage-wrap');
-            const maxH=Math.max(230,window.innerHeight<600?260:Math.min(window.innerHeight*0.56,510));
-            const maxW=Math.min(390,(wrap?.clientWidth||520)-32,maxH*mode.w/mode.h);
-            const stageW=Math.max(135,maxW);
-            const stageH=Math.round(stageW*(mode.h/mode.w));
-            stage.style.width=stageW+'px';stage.style.height=stageH+'px';
-            return {mode,stageW,stageH};
-        }
-        function avatarCropTransforms(){
-            const {stageW,stageH}=avatarCropLayout();
-            const img=avatarCropState.img; if(!img)return null;
-            const base=Math.max(stageW/img.naturalWidth,stageH/img.naturalHeight);
-            const scale=base*avatarCropState.zoom;
-            const drawW=img.naturalWidth*scale, drawH=img.naturalHeight*scale;
-            const maxPanX=Math.max(0,(drawW-stageW)/2), maxPanY=Math.max(0,(drawH-stageH)/2);
-            const left=(stageW-drawW)/2 + avatarCropState.panX*maxPanX;
-            const top=(stageH-drawH)/2 + avatarCropState.panY*maxPanY;
-            return {stageW,stageH,drawW,drawH,left,top};
-        }
-        function renderAvatarCropPreview(){
-            const tx=avatarCropTransforms(); if(!tx)return;
-            const imgEl=document.getElementById('avatar-crop-image');
-            if(imgEl.src!==avatarCropState.source) imgEl.src=avatarCropState.source;
-            imgEl.style.width=tx.drawW+'px'; imgEl.style.height=tx.drawH+'px'; imgEl.style.left=tx.left+'px'; imgEl.style.top=tx.top+'px';
-            const preview=document.getElementById('avatar-crop-preview');
-            const mode=AVATAR_CROP_MODES[avatarCropState.mode];
-            const previewW=120,previewH=Math.round(previewW*mode.h/mode.w);
-            const previewBox=preview.parentElement;
-            previewBox.style.width=previewW+'px';previewBox.style.height=previewH+'px';
-            const tmp=document.createElement('canvas');tmp.width=previewW;tmp.height=previewH;
-            const c=tmp.getContext('2d');
-            c.drawImage(avatarCropState.img,tx.left*previewW/tx.stageW,tx.top*previewH/tx.stageH,tx.drawW*previewW/tx.stageW,tx.drawH*previewH/tx.stageH);
-            preview.src=tmp.toDataURL('image/jpeg',.84);
-            preview.removeAttribute('style');
-        }
-        function closeAvatarCropper(){
-            const modal=document.getElementById('avatar-crop-modal');
-            modal.classList.add('hidden');
-            const host=avatarCropState.host;
-            if(host){
-                avatarCropState.returnMarker.replaceWith(modal);
-                avatarCropState.returnMarker=null;
-                avatarCropState.host=null;
-                if(host.open)host.close();
-            }
-            avatarCropState.callback=null;
-            if(avatarCropState.source.startsWith('blob:'))URL.revokeObjectURL(avatarCropState.source);
-            avatarCropState.source='';avatarCropState.img=null;
-        }
-        async function openAvatarCropper(source, callback, opts={}){
-            const img=new Image(); img.src=source; await img.decode();
-            const modal=document.getElementById('avatar-crop-modal');
-            avatarCropState.source=source; avatarCropState.img=img; avatarCropState.mode=opts.mode||'portrait45'; avatarCropState.zoom=opts.zoom??1; avatarCropState.panX=0; avatarCropState.panY=opts.panY??0; avatarCropState.callback=callback; avatarCropState.title=opts.title||'Crop character portrait';
-            document.getElementById('avatar-crop-title').textContent=avatarCropState.title;
-            document.getElementById('avatar-crop-mode').value=avatarCropState.mode;
-            const zoom=document.getElementById('avatar-crop-zoom');
-            zoom.max=String(opts.maxZoom??260);
-            zoom.value=String(avatarCropState.zoom*100);
-            document.getElementById('avatar-crop-panx').value='0';
-            document.getElementById('avatar-crop-pany').value=String(avatarCropState.panY*100);
-            if(opts.host){
-                avatarCropState.host=opts.host;
-                avatarCropState.returnMarker=document.createComment('portrait cropper');
-                modal.before(avatarCropState.returnMarker);
-                opts.host.append(modal);
-            }
-            modal.classList.remove('hidden');
-            if(opts.host){opts.host.showModal();zoom.focus();}
-            renderAvatarCropPreview();
-        }
-        function avatarCropResult(){
-            const tx=avatarCropTransforms(); if(!tx)return null; const mode=AVATAR_CROP_MODES[avatarCropState.mode]||AVATAR_CROP_MODES.portrait45;
-            const canvas=document.createElement('canvas'); canvas.width=mode.w; canvas.height=mode.h; const ctx=canvas.getContext('2d');
-            const scaleX=mode.w/tx.stageW, scaleY=mode.h/tx.stageH;
-            ctx.drawImage(avatarCropState.img, tx.left*scaleX, tx.top*scaleY, tx.drawW*scaleX, tx.drawH*scaleY);
-            return canvas.toDataURL('image/jpeg',0.9);
-        }
-
         function syncIds() { state.threads.forEach(t => { if(!Array.isArray(t.history)) t.history=[]; t.history.forEach(m => { if(!m.mid) m.mid = genId(); }); if(!Array.isArray(t.memorySummaries)) t.memorySummaries=[]; }); }
         function appSnapshot() { return { characters: state.characters, threads: state.threads, persona: state.persona, maxTokens: state.maxTokens, globalNotes: state.globalNotes, globalNoteTabs: state.globalNoteTabs }; }
         function applySnapshot(data) {
@@ -728,37 +645,18 @@
             return fetch(base+(action==='models'?'/models':chatPath),
                 {method:payload?'POST':'GET',headers,signal,body:payload?JSON.stringify(payload):undefined,redirect:'error'});
         }
-        function completionContent(content){
-            if(typeof content==='string')return content;
-            if(!Array.isArray(content))return '';
-            return content.filter(part=>typeof part==='string'||['text','output_text'].includes(part?.type))
-                .map(part=>typeof part==='string'?part:(part.text||'')).join('');
-        }
-        function usesNanoGPT(connection=config){
-            if(connection.provider==='nano')return true;
-            if(connection.provider!=='custom')return false;
-            try{
-                return ['nano-gpt.com','api.nano-gpt.com','cake.nano-gpt.com'].includes(new URL(connection.baseUrl).hostname);
-            }catch(_){return false;}
-        }
-        function modelPayload(messages, stream, maxTokens=state.maxTokens, {roleplay=false,connection=config,thread}={}) {
-            const b={messages,stream};
-            if(connection.provider==='openai')b.max_completion_tokens=maxTokens;
-            else b.max_tokens=connection.provider==='horde'?Math.min(16384,Math.max(16,maxTokens)):maxTokens;
-            if(connection.model.trim()) b.model=connection.model.trim();
-            const sampler = samplerForCurrentModel(connection);
-            if(roleplay&&usesNanoGPT(connection)){
-                const effort=validReasoningEffort(thread?.reasoningEffort,b.model)||validReasoningEffort(sampler.reasoningEffort,b.model);
-                if(effort)b.reasoning_effort=effort;
-            }
-            if(roleplay&&usesNanoGPT(connection)&&sampler.promptCaching===true)b.caching=true;
-            for(const param of SAMPLING_DEFS){
-                if(!sampler.enabled?.[param.key])continue;
-                const advanced=['top_k','repetition_penalty','min_p','top_a'].includes(param.key);
-                if(advanced&&PORTABLE_PROVIDER_PRESETS[connection.provider]?.kind!=='local'&&sampler.advancedApi!==true)continue;
-                b[param.key]=Number(sampler.values?.[param.key] ?? param.defaultValue);
-            }
-            return b;
+        const {cleanReplyEnd, completionContent, completionReasoning, splitStoryReply, storyMessageText} = MULTIVERSE_REPLY_PARSER;
+        const {
+            SAMPLING_DEFS, MODEL_PRESETS, suggestedPreset, validReasoningEffort,
+            freshSampler, samplerStorageKey, normalizeSamplingValue, samplerWithPreset,
+            isNanoGPTConnection, buildModelPayload
+        }=MULTIVERSE_SAMPLING_RULES;
+        function usesNanoGPT(connection=config){return isNanoGPTConnection(connection);}
+        function modelPayload(messages,stream,maxTokens=state.maxTokens,{roleplay=false,connection=config,thread}={}){
+            return buildModelPayload(messages,stream,maxTokens,{
+                roleplay, connection, thread, sampler:samplerForCurrentModel(connection),
+                localProvider:PORTABLE_PROVIDER_PRESETS[connection.provider]?.kind==='local'
+            });
         }
         function saveConfig() {
             const {apiKey,...nonSecret}=config;
@@ -806,45 +704,14 @@
                 setStatus('Connected. Model replied: '+reply.slice(0,70),'status-good');
             } catch(e) {setStatus('Test failed: '+e.message+'. Check key, model and browser CORS.', 'status-warning');}
         }
-        // Models browser: use NanoGPT's dedicated included-model catalog by default.
-        // This UI never commits the chosen model until the existing Save settings action.
-        const modelPickerState={models:[],scope:'included',request:0,controller:null};
-        function modelFavouritesConnection(){
-            return modelFavouritesScope(document.getElementById('cfg-provider').value,document.getElementById('cfg-base').value);
-        }
-        function modelFavouritesScope(provider,baseUrl){
-            const raw=typeof baseUrl==='string'?baseUrl.trim():'';
-            if(!provider||!raw)return '';
-            try{
-                const chatPath=typeof appProviderPresets==='undefined'?'/chat/completions':appProviderPresets[provider]?.chatPath||'/chat/completions';
-                const base=raw.replace(/\/+$/,'');
-                const url=new URL(base.endsWith(chatPath)?base.slice(0,-chatPath.length):base);
-                if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)return '';
-                return provider+'|'+url.href.replace(/\/+$/,'');
-            }catch(_){return '';}
-        }
-        function selectModelFromPicker(id){
-            const field=document.getElementById('cfg-model');
-            if(field.value.trim()===id)return;
-            const model=modelPickerState.connection===modelFavouritesConnection()
-                ?modelPickerState.models.find(item=>item.id===id):null;
-            const included=model&&(modelPickerState.scope==='included'||model.included);
-            if(document.getElementById('cfg-provider').value==='nano'&&!included&&
-                !confirm('This model is not verified as subscription-included and could incur pay-as-you-go charges. Select it anyway?'))return;
-            field.value=id;
-            field.dispatchEvent(new Event('change',{bubbles:true}));
-            setStatus('Selected '+id+'. Press Save settings to apply.','status-good');
-            if(modelPickerState.models.length)renderModelPicker();
-        }
-        const modelFavourites=typeof createModelFavourites==='function'?createModelFavourites({
+        const modelPicker=createMultiverseModelPicker({
+            getChatPath:provider=>typeof appProviderPresets==='undefined'?'/chat/completions':appProviderPresets[provider]?.chatPath||'/chat/completions',
+            getSavedModel:()=>config.model,
+            requestModels:requestModelCatalog,
             read:key=>safeGet(localStore,key),write:(key,value)=>safeSet(localStore,key,value),
-            connection:modelFavouritesConnection,selectModel:selectModelFromPicker,status:setStatus,
-            saveShared:syncSharedModelPreferences
-        }):null;
-        if(modelFavourites){
-            document.getElementById('cfg-provider').addEventListener('change',()=>queueMicrotask(modelFavourites.render));
-            document.getElementById('cfg-base').addEventListener('input',modelFavourites.render);
-        }
+            setStatus,saveShared:syncSharedModelPreferences
+        });
+        const {modelFavourites,modelFavouritesScope,closeModelPicker,fetchModels}=modelPicker;
         function storyModelChoice(thread){
             const choice=thread?.storyModel;
             if(!Array.isArray(choice)||choice.length!==2)return undefined;
@@ -902,106 +769,12 @@
             label.textContent=favourite?.name||id;
             label.title=id+' · '+storyModelProviderLabel(provider);
         }
-        function modelPickerNormalize(data){
-            let raw=Array.isArray(data)?data:null;
-            if(!raw && Array.isArray(data?.data))raw=data.data;
-            if(!raw && Array.isArray(data?.models))raw=data.models;
-            if(!raw && Array.isArray(data?.data?.models))raw=data.data.models;
-            if(!raw && Array.isArray(data?.text))raw=data.text;
-            if(!raw && Array.isArray(data?.models?.text))raw=data.models.text;
-            if(!raw)return [];
-            const unique=new Map();
-            for(const m of raw){
-                const id=typeof m==='string'?m:String(m?.id||m?.model||'');
-                if(!id||id.length>250||m?.available===false)continue;
-                const name=typeof m==='string'?id:String(m.name||m.display_name||m.displayName||id);
-                const explicitIncluded=m?.subscription?.included===true || m?.included_in_subscription===true;
-                unique.set(id,{id,name,context:Number(m?.context_length||m?.contextLength||0),included:explicitIncluded});
-            }
-            return [...unique.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
-        }
-        function renderModelPicker(){
-            const results=document.getElementById('model-picker-results');
-            const status=document.getElementById('model-picker-status');
-            const query=document.getElementById('model-picker-search').value.toLowerCase().trim();
-            const matches=modelPickerState.models.filter(m=>(m.name+' '+m.id).toLowerCase().includes(query));
-            results.replaceChildren();
-            const maxShown=150;
-            const selected=document.getElementById('cfg-model').value.trim();
-            for(const m of matches.slice(0,maxShown)){
-                const button=document.createElement('button');
-                button.type='button';
-                button.className='setting-btn secondary';
-                button.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;padding:8px 10px;white-space:normal';
-                const label=document.createElement('span');label.style.cssText='min-width:0;overflow-wrap:anywhere';
-                const heading=document.createElement('strong');heading.style.cssText='display:block;font-size:13px';heading.textContent=m.name;
-                const id=document.createElement('small');id.style.cssText='display:block;font-size:11px;opacity:.72';id.textContent=m.id;
-                label.append(heading,id);
-                const badge=document.createElement('small');badge.style.cssText='flex-shrink:0;font-size:11px';
-                badge.textContent=m.id===selected?(m.id===config.model?'Current':'Pending'):document.getElementById('cfg-provider').value!=='nano'?'Available':modelPickerState.scope==='included'?'Included':m.included?'Included':'Check billing';
-                if(m.id===selected)button.setAttribute('aria-current','true');
-                button.append(label,badge);
-                button.addEventListener('click',()=>selectModelFromPicker(m.id));
-                const row=document.createElement('div');
-                row.className='flex items-center gap-2';
-                row.setAttribute('role','listitem');
-                button.style.minWidth='0';
-                row.append(button);
-                if(modelFavourites)row.append(modelFavourites.catalogStar(m));
-                results.appendChild(row);
-            }
-            if(!matches.length){const empty=document.createElement('p');empty.className='setting-note';empty.textContent=modelPickerState.models.length?'No matching models. You can still enter a Model ID manually.':'No models loaded.';results.appendChild(empty);}
-            status.textContent=`${matches.length} matching / ${modelPickerState.models.length} loaded${matches.length>maxShown?' · showing first '+maxShown:''}`;
-        }
-        function closeModelPicker(){
-            modelPickerState.request++;
-            modelPickerState.controller?.abort();
-            modelPickerState.controller=null;
-            document.getElementById('model-picker').classList.add('hidden');
-            document.getElementById('cfg-models').setAttribute('aria-expanded','false');
-        }
-        async function fetchModels(){
-            const panel=document.getElementById('model-picker');
-            panel.classList.remove('hidden');
-            document.getElementById('cfg-models').setAttribute('aria-expanded','true');
-            const status=document.getElementById('model-picker-status');
-            const results=document.getElementById('model-picker-results');
-            const provider=document.getElementById('cfg-provider').value;
-            const base=document.getElementById('cfg-base').value.trim();
-            const key=document.getElementById('cfg-key').value.trim();
-            const chosenScope=document.getElementById('model-picker-scope').value;
-            modelPickerState.scope=provider==='nano'?chosenScope:'all';
-            document.getElementById('model-picker-scope').disabled=provider!=='nano';
-            modelPickerState.request++;
-            const requestId=modelPickerState.request;
-            modelPickerState.controller?.abort();
-            const controller=new AbortController();modelPickerState.controller=controller;
-            modelPickerState.models=[];
-            modelPickerState.connection=modelFavouritesConnection();
-            results.replaceChildren();
-            status.textContent='Fetching model list…';
-            try{
-                const timeout=setTimeout(()=>controller.abort(),16000);
-                let response;
-                try{response=await requestProvider(provider,base,key,'models',{scope:chosenScope,signal:controller.signal});}
-                finally{clearTimeout(timeout);}
-                if(requestId!==modelPickerState.request)return;
-                if(!response.ok)throw Error('HTTP '+response.status);
-                const data=await response.json();
-                if(requestId!==modelPickerState.request)return;
-                const models=modelPickerNormalize(data);
-                if(!models.length)throw Error('No text models found in the response');
-                modelPickerState.models=models;
-                const datalist=document.getElementById('model-options');datalist.replaceChildren();
-                for(const m of models){const option=document.createElement('option');option.value=m.id;datalist.appendChild(option);}
-                renderModelPicker();
-            }catch(e){
-                if(requestId!==modelPickerState.request)return;
-                status.textContent='Could not load models: '+(e.name==='AbortError'?'request timed out':e.message)+'. Manual Model ID entry remains available.';
-                const empty=document.createElement('p');empty.className='setting-note';
-                empty.textContent='No model selection was changed. Check API key and browser CORS if this persists.';
-                results.replaceChildren(empty);
-            }finally{if(requestId===modelPickerState.request)modelPickerState.controller=null;}
+        async function requestModelCatalog(provider,base,key,chosenScope,controller){
+            const timeout=setTimeout(()=>controller.abort(),16000);
+            let response;
+            try{response=await requestProvider(provider,base,key,'models',{scope:chosenScope,signal:controller.signal});}
+            finally{clearTimeout(timeout);}
+            return response;
         }
         function refreshUsage(estimate=0){
             const shown=estimate ? `Input ~${estimate.toLocaleString()} tokens` : 'Context not calculated';
@@ -1813,7 +1586,7 @@ function scrollToBottom(force=true) {
             if(castIds?.length)newT.castIds=castIds;
             const defaultPins=storyPinnedFacts({pinnedFacts:char.defaultPinnedFacts});
             if(defaultPins.length)newT.pinnedFacts=defaultPins.join('\n');
-            if(char.firstMes)newT.history.push({role:'assistant',text:openingStoryGreeting(char),mid:genId()});
+            if(char.firstMes)newT.history.push({role:'assistant',text:openingStoryGreeting(char,storyMessageText),mid:genId()});
             state.threads.push(newT);
             if(state.activeCharId!==previousCharacter||activeThread()!==previousThread){
                 renderThreads();
@@ -1917,65 +1690,19 @@ function scrollToBottom(force=true) {
             }
         }
         function exportSingleStory(thread){
-            const references=castStoryReferences(thread);
-            const exported={format:'multiverse-story-v1',exportedAt:new Date().toISOString(),character:state.characters[thread.charId]?.name||'',story:thread};
-            if(references.length>1)exported.cast=references;
-            const blob=new Blob([JSON.stringify(exported,null,2)],{type:'application/json'});
+            const file=serializeStory(thread,state.characters[thread.charId]?.name||'');
+            const blob=new Blob([file.text],{type:'application/json'});
             const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;
-            a.download=(thread.title||'story').replace(/[^a-z0-9 _-]/gi,'').slice(0,80)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2500);
+            a.download=file.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),2500);
         }
         async function importSingleStory(file){
             if(!file||!state.activeCharId)return;
             try{
-                const raw=await file.text();let story,references;
-                if(file.name.toLowerCase().endsWith('.jsonl')){
-                    const rows=raw.split(/\r?\n/).filter(x=>x.trim()).map(x=>JSON.parse(x));
-                    story={title:file.name.replace(/\.jsonl$/i,''),history:rows.map(x=>({role:x.is_user===true?'user':'assistant',text:String(x.mes||x.content||x.text||'')})).filter(x=>x.text)};
-                }else{
-                    const parsed=JSON.parse(raw);story=parsed.story||parsed;references=parsed.cast;
-                    if(!Array.isArray(story.history)&&Array.isArray(story.messages))story={...story,history:story.messages};
-                }
-                if(!story||!Array.isArray(story.history))throw Error('This file does not contain a story history. Use a single-story export.');
+                const parsed=parseStoryFile(await file.text(),file.name);
                 const char=state.characters[state.activeCharId];
-                const {mapping,unmatched}=castImportMap(story,char,references);
-                const sourceToNewMessage=new Map();
-                const history=story.history.map(m=>{
-                    if(m.role==='media'&&m.media?.source==='gallery'&&typeof m.media.name==='string'){
-                        const ref=m.media;
-                        return {role:'media',text:'',mid:genId(),media:{source:'gallery',storage:ref.storage==='local'?'local':'linux',charId:state.activeCharId,characterName:String(ref.characterName||''),id:String(ref.id||''),key:ref.storage==='local'?String(ref.key||''):undefined,name:String(ref.name).slice(0,250),type:String(ref.type||''),kind:ref.kind==='video'?'video':'image'}};
-                    }
-                    const message={role:m.role==='user'||m.is_user===true?'user':'assistant',text:String(m.text??m.content??m.mes??''),mid:genId()};
-                    const parts=message.role==='assistant'?importedCastParts(m.castParts,mapping):[];
-                    if(parts.length)message.castParts=parts;
-                    if(message.role==='assistant'&&m.continuation===true)message.continuation=true;
-                    if(message.role==='assistant'&&typeof m.reasoning==='string'&&m.reasoning.trim())message.reasoning=m.reasoning;
-                    if(rememberableMessage(m))sourceToNewMessage.set(m.mid,message);
-                    return message;
-                }).filter(m=>m.role==='media'||m.text);
-                if(history.length>150000)throw Error('Too many messages in this file.');
-                const title=String(story.title||file.name.replace(/\.jsonl?$/i,'')).slice(0,160)||char.name+' - Imported Story';
-                const imported={id:'thr_'+genId(),charId:char.id,title,createdAt:new Date().toISOString(),history,authorNote:String(story.authorNote||''),anFrequency:authorNoteFrequency(story),authorNoteEnabled:story.authorNoteEnabled!==false,lorebook:story.lorebook&&typeof story.lorebook==='object'?story.lorebook:{},memorySummaries:[]};
-                if(Array.isArray(story.castIds)){
-                    const castIds=[...new Set(story.castIds.map(id=>mapping.get(id)).filter(id=>id&&id!==char.id))];
-                    if(castIds.length)imported.castIds=castIds;
-                }
-                const language=storyReplyLanguage(story);
-                if(language)imported.replyLanguage=language;
-                if(story.narrativePacing===true)imported.narrativePacing=true;
-                if(story.intimateSceneDetail===true)imported.intimateSceneDetail=true;
-                const preset=presetById(story);
-                if(preset)imported.promptPreset=preset.id;
-                const model=storyModelChoice(story);
-                if(model)imported.storyModel=model;
-                const effort=validReasoningEffort(story.reasoningEffort);
-                if(effort)imported.reasoningEffort=effort;
-                if(story.autoCompactSummary===true)imported.autoCompactSummary=true;
-                const pins=storyPinnedFacts(story);
-                if(pins.length)imported.pinnedFacts=pins.join('\n');
-                copyImportedRememberedFacts(story,imported,sourceToNewMessage);
-                copyImportedStoryMemory(story,imported,sourceToNewMessage);
+                const {imported,unmatched}=prepareStoryImport(parsed,file.name,char,state.activeCharId);
                 const missing=unmatched.length?'\nCast cards to import separately: '+unmatched.join(', ')+'. Their past dialogue stays in the story.':'';
-                if(!confirm('Import '+history.length+' messages as a new story for '+char.name+'? Existing stories will not be replaced.'+missing))return;
+                if(!confirm('Import '+imported.history.length+' messages as a new story for '+char.name+'? Existing stories will not be replaced.'+missing))return;
                 state.threads.push(imported);await saveState();selectThread(imported.id);closeStoryHistory();
                 if(window.innerWidth<=800)setMobileView('chat');
             }catch(e){alert('Story import failed: '+e.message);}
@@ -2000,169 +1727,7 @@ function scrollToBottom(force=true) {
             document.getElementById('avatar-overlay').style.display = 'flex'; 
         }
 
-        /** RICH TEXT RENDERING ENGINE **/
-        function parseRichText(text) { 
-            const parts = []; 
-            let currentText = ""; 
-            let i = 0; 
-            while (i < text.length) { 
-                if (text[i] === '*' && text[i+1] === '*') { 
-                    if (currentText) parts.push({ type: 'text', content: currentText }); 
-                    currentText = ""; 
-                    let j = i + 2; 
-                    while (j < text.length && !(text[j] === '*' && text[j+1] === '*')) j++; 
-                    parts.push({ type: 'bold', content: text.substring(i + 2, j) }); 
-                    i = j + 2; 
-                } else if (text[i] === '*') { 
-                    if (currentText) parts.push({ type: 'text', content: currentText }); 
-                    currentText = ""; 
-                    let j = i + 1; 
-                    while (j < text.length && text[j] !== '*') j++; 
-                    parts.push({ type: 'italic', content: text.substring(i + 1, j) }); 
-                    i = j + 1; 
-                } else if (text[i] === '-' && (i === 0 || text[i-1] === '\n')) { 
-                    if (currentText) parts.push({ type: 'text', content: currentText }); 
-                    currentText = ""; 
-                    let j = i + 1; 
-                    while (j < text.length && text[j] !== '\n') j++; 
-                    parts.push({ type: 'list', content: text.substring(i + 1, j) }); 
-                    i = j; 
-                } else { 
-                    currentText += text[i]; 
-                    i++; 
-                } 
-            } 
-            if (currentText) parts.push({ type: 'text', content: currentText }); 
-            return parts; 
-        } 
-
-        function applyRichText(element, text) {
-            // Style each source line without modifying dialogue, whitespace, or saved transcript.
-            // Markdown is still interpreted by the existing rich-text parser.
-            element.replaceChildren();
-            const lines = String(text ?? '').split('\n');
-            const speakerLine = /^\s*(?:\*\*)?[\p{L}][\p{L}\p{M} .'-]{0,36}:(?:\*\*)?\s*/u;
-            const textingLine = /^\s*(?:\*\*)?(?:sent|received|text|sms|message)(?:\*\*)?:\s*/i;
-            let openQuote = null; // spans multiple lines within one assistant message
-            lines.forEach((line, index) => {
-                if (index) element.appendChild(document.createTextNode('\n'));
-                const wrapper = document.createElement('span');
-                wrapper.className = textingLine.test(line) ? 'rp-texting' :
-                    speakerLine.test(line) ? 'rp-dialogue' : 'rp-narration';
-                // Inline spoken words are visually distinct even when surrounded by italic narration.
-                // Do not change the underlying story text or saved messages.
-                const appendFormatted = (target, fragment) => {
-                    for (const part of parseRichText(fragment)) {
-                        const span = document.createElement('span');
-                        if (part.type === 'bold') span.className = 'rich-bold';
-                        else if (part.type === 'italic') span.className = 'rich-italic';
-                        else if (part.type === 'list') span.className = 'rich-list-item';
-                        span.textContent = part.content;
-                        target.appendChild(span);
-                    }
-                };
-                // A quote may continue across lines (e.g. a character's sung lyrics).
-                // Keep its typography until the matching closing quote, without changing the saved text.
-                let position = 0;
-                for (let i = 0; i < line.length; i++) {
-                    const ch = line[i];
-                    const isOpen = !openQuote && (ch === '"' || ch === '“');
-                    const isClose = openQuote && ((openQuote === '"' && ch === '"') ||
-                        (openQuote === '“' && ch === '”'));
-                    if (!isOpen && !isClose) continue;
-                    if (i > position) {
-                        const chunk = document.createElement('span');
-                        if (openQuote) chunk.className = 'rp-spoken';
-                        appendFormatted(chunk, line.slice(position, i));
-                        wrapper.appendChild(chunk);
-                    }
-                    const marker = document.createElement('span');
-                    marker.className = 'rp-spoken';
-                    marker.textContent = ch;
-                    wrapper.appendChild(marker);
-                    openQuote = isOpen ? ch : null;
-                    position = i + 1;
-                }
-                if (position < line.length) {
-                    const chunk = document.createElement('span');
-                    if (openQuote) chunk.className = 'rp-spoken';
-                    appendFormatted(chunk, line.slice(position));
-                    wrapper.appendChild(chunk);
-                }
-                element.appendChild(wrapper);
-            });
-        }
-
-        function messageClipboardHtml(message) {
-            const body = document.createElement('div');
-            applyRichText(body, message.text);
-            for (const node of Array.from(body.childNodes)) {
-                if (node.nodeType === Node.TEXT_NODE) node.replaceWith(document.createElement('br'));
-                else if (node.matches('.rp-paragraph-gap')) {
-                    node.replaceWith(document.createElement('br'), document.createElement('br'));
-                }
-            }
-            const formats = [
-                ['.rich-bold, .rp-spoken', 'strong'],
-                ['.rich-italic', 'em']
-            ];
-            if (message.role === 'assistant') formats.push(['.rp-narration', 'em']);
-            for (const [selector, tag] of formats) {
-                for (const span of body.querySelectorAll(selector)) {
-                    const formatted = document.createElement(tag);
-                    if (span.matches('.rp-spoken')) formatted.style.fontStyle = 'normal';
-                    formatted.append(...span.childNodes);
-                    span.replaceWith(formatted);
-                }
-            }
-            for (const item of body.querySelectorAll('.rich-list-item')) {
-                item.replaceWith(document.createTextNode('• ' + item.textContent.trimStart()));
-            }
-            return body.innerHTML;
-        }
-
-        async function copyMessage(button, message) {
-            const plain=storyMessageText(message);
-            const html=messageClipboardHtml({...message,text:plain});
-            let copied = false;
-            if (navigator.clipboard?.write && window.ClipboardItem) {
-                try {
-                    await navigator.clipboard.write([new ClipboardItem({
-                        'text/plain': new Blob([plain], {type: 'text/plain'}),
-                        'text/html': new Blob([html], {type: 'text/html'})
-                    })]);
-                    copied = true;
-                } catch {
-                    // Try the synchronous copy event when the browser rejects an async write.
-                }
-            }
-            if (!copied) {
-                // ClipboardItem is unavailable on the private server's HTTP LAN address.
-                const onCopy = event => {
-                    if (!event.clipboardData) return;
-                    event.clipboardData.setData('text/plain', plain);
-                    event.clipboardData.setData('text/html', html);
-                    event.preventDefault();
-                    copied = true;
-                };
-                document.addEventListener('copy', onCopy, {once: true});
-                try {
-                    document.execCommand('copy');
-                } catch {
-                    // The button reports when the browser blocks both copy methods.
-                } finally {
-                    document.removeEventListener('copy', onCopy);
-                }
-            }
-            const label = copied ? 'Copied' : 'Copy failed';
-            button.textContent = label;
-            button.setAttribute('aria-label', copied ? 'Message copied' : 'Could not copy message');
-            clearTimeout(button.copyFeedbackTimer);
-            button.copyFeedbackTimer = setTimeout(() => {
-                button.textContent = 'Copy';
-                button.setAttribute('aria-label', 'Copy message');
-            }, 1800);
-        }
+        const {applyRichText, copyMessage} = createMultiverseChatFormat({compactParagraphs: false});
 
         // Gallery attachments are presentation-only and are never sent to the LLM as chat roles.
         let storyMediaRenderVersion=0;
@@ -2464,7 +2029,9 @@ function scrollToBottom(force=true) {
                 if(action === 'edit-reply') { openReplyEditor(target); return; }
                 if(action === 'copy-message') {
                     const message = activeThread()?.history[chatEntryIndex(win, target)];
-                    if (typeof message?.text === 'string' && message.text) copyMessage(target, message);
+                    if (typeof message?.text === 'string' && message.text) {
+                        copyMessage(target, storyMessageText(message), message.role);
+                    }
                     return;
                 }
                 if(action === 'remember-message') { onRememberMessage(target); return; }
@@ -2830,39 +2397,6 @@ function scrollToBottom(force=true) {
                 for(let i=0;i<part.length;i++)hash=Math.imul(hash^part.charCodeAt(i),16777619);
             }
             return (hash>>>0).toString(16)+':'+length;
-        }
-        function copyImportedStoryMemory(story,imported,sourceToNewMessage){
-            // Native story imports give each message a new ID. Carry memory across
-            // only when its sources survived the import.
-            const remap=ids=>{
-                if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)return null;
-                const mapped=ids.map(id=>sourceToNewMessage.get(id)?.mid);
-                return mapped.every(Boolean)?mapped:null;
-            };
-            const remapSpans=(summary,sourceIds)=>summarySourceSpans({...summary,sourceIds}).map(span=>({
-                ...span,sourceIds:span.sourceIds.map(id=>sourceToNewMessage.get(id).mid)
-            }));
-            for(const summary of Array.isArray(story.memorySummaries)?story.memorySummaries:[]){
-                if(typeof summary?.text!=='string'||!summary.text.trim())continue;
-                const sourceIds=remap(summary.sourceIds);
-                if(!sourceIds)continue;
-                imported.memorySummaries.push({...summary,id:genId(),sourceIds,sourceSpans:remapSpans(summary,summary.sourceIds)});
-            }
-            const checkpoints=[];
-            for(const checkpoint of memoryCheckpointList(story)){
-                const sourceCount=memoryCheckpointSourceCount(checkpoint);
-                const original=memoryCheckpointPrefix(story,sourceCount);
-                const target=memoryCheckpointPrefix(imported,sourceCount);
-                if(!original||!target||checkpoint.exchangeCount!==original.exchangeCount||
-                    target.exchangeCount!==original.exchangeCount||memoryCheckpointHash(original.messages)!==checkpoint.prefixHash)continue;
-                if(checkpoint.sourceIds&&!sameSummaryCoverage(checkpoint,original.sourceIds))continue;
-                const mapped=remap(original.sourceIds);
-                if(!mapped||!mapped.every((id,index)=>id===target.sourceIds[index]))continue;
-                checkpoints.push({sourceCount,text:checkpoint.text,createdAt:checkpoint.createdAt,updatedAt:checkpoint.updatedAt,
-                    exchangeCount:target.exchangeCount,prefixHash:memoryCheckpointHash(target.messages),
-                    sourceSpans:remapSpans(checkpoint,original.sourceIds)});
-            }
-            if(checkpoints.length)imported.memoryCheckpoints=checkpoints.slice(-MEMORY_CHECKPOINT_MAX);
         }
         function recordMemoryCheckpoint(thread,summary,force=false){
             if(typeof summary?.text!=='string'||!summary.text.trim()||!Array.isArray(summary.sourceIds)||!summary.sourceIds.length)return;
@@ -3460,17 +2994,6 @@ function scrollToBottom(force=true) {
                 if(job){job.invalidated=true;job.controller.abort();}
             }
         }
-        function copyImportedRememberedFacts(story,imported,sourceToNewMessage){
-            const records=storyRememberedFacts(story);
-            if(!records.length)return;
-            imported.rememberedFacts=records.map(record=>{
-                const oldSource=rememberedSource(story,record.sourceMid);
-                const newSource=sourceToNewMessage.get(record.sourceMid);
-                const needsReview=rememberedNeedsReview(record,oldSource)||Boolean(oldSource&&!newSource);
-                return {sourceMid:newSource?.mid||genId(),sourceHash:rememberedSourceHash(newSource),
-                    facts:[...record.facts],needsReview};
-            });
-        }
         function rememberedFactsFromReply(data){
             const text=memoryTextFromReply(data).replace(/^```(?:json)?[ \t]*\r?\n|\r?\n```$/gi,'').trim();
             if(!text)throw Error('The model returned no visible facts.');
@@ -3670,20 +3193,6 @@ function scrollToBottom(force=true) {
         function storyPinnedFacts(thread){
             return pinnedFactLines(thread?.pinnedFacts);
         }
-        function pinnedFactsMessage(facts,budget){
-            let content='[PINNED STORY FACTS]\nUser-maintained continuity facts. Prefer explicit corrections in the current story.';
-            let count=0,tokens=0;
-            for(const fact of facts){
-                const candidate=content+'\n- '+fact;
-                const cost=msgTokens({content:candidate});
-                if(cost>budget)continue;
-                content=candidate;
-                tokens=cost;
-                count++;
-            }
-            return count?{message:{role:'system',content},tokens,count}:null;
-        }
-
         function renderPinnedFactsEditor(){
             const input=document.getElementById('pinned-facts-input');
             if(!input)return;
@@ -3794,126 +3303,7 @@ function scrollToBottom(force=true) {
                 card.append(top,txt);list.appendChild(card);
             });
         }
-        // Perf: lore scanning calls this for every key of every entry against the SAME large haystack
-        // (up to ~32 messages + rolling memory). The old code re-lowercased that whole text per key.
-        // Cache the lowercase copy of the most recent haystack (a pure function of the string), and the
-        // whole-word regex per key (always flag 'i', never 'g'/'y', so it is stateless and safe to reuse).
-        // User-supplied /regex/ keys are deliberately NOT cached: their flags may make them stateful.
-        let _loreHay=null,_loreHayLower='';
-        const _loreWordRe=new Map();
-        function loreKeyMatches(term,haystack,wholeWords=false){
-            const key=String(term||'').trim();if(!key)return false;
-            // ST regex-style keys only when explicitly wrapped /pattern/flags.
-            if(key.startsWith('/') && key.lastIndexOf('/')>0){
-                const idx=key.lastIndexOf('/');
-                try {return new RegExp(key.slice(1,idx),key.slice(idx+1)||'i').test(haystack);}catch(_){return false;}
-            }
-            if(haystack!==_loreHay){_loreHay=haystack;_loreHayLower=haystack.toLowerCase();}
-            const i=_loreHayLower.indexOf(key.toLowerCase());if(i<0)return false;
-            if(!wholeWords)return true;
-            let re=_loreWordRe.get(key);
-            if(re===undefined){
-                const expr=key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-                try{re=new RegExp('(?:^|\\W)'+expr+'(?=$|\\W)','i');}catch(_){re=null;}
-                if(_loreWordRe.size>2000)_loreWordRe.clear();
-                _loreWordRe.set(key,re);
-            }
-            // re===null means the key could not compile; the original returned true in that case.
-            return re===null ? true : re.test(haystack);
-        }
-
-        // Lore retrieval: always-on entries, keyword and memory-aware matching,
-        // bounded two-pass cross-reference activation. Never index private Global Notes.
         let latestLoreDiagnostics=null;
-        function loreEntryKeys(entry,secondary=false){
-            const keys=secondary
-                ? (entry.secondary_keys??entry.keysecondary??entry.keys_secondary??[])
-                : (entry.keys??entry.key??[]);
-            if(Array.isArray(keys))return keys.map(x=>String(x||'').trim()).filter(Boolean);
-            return String(keys||'').split(',').map(x=>x.trim()).filter(Boolean);
-        }
-        function loreEntryMatches(entry,text){
-            const primary=loreEntryKeys(entry),secondary=loreEntryKeys(entry,true);
-            const whole=entry.match_whole_words===true||entry.extensions?.match_whole_words===true;
-            const main=primary.some(k=>loreKeyMatches(k,text,whole));
-            if(!main)return false;
-            if(!entry.selective||!secondary.length)return true;
-            const hits=secondary.map(k=>loreKeyMatches(k,text,whole));
-            const logic=Number(entry.extensions?.selectiveLogic??entry.selectiveLogic??0);
-            if(logic===1)return hits.every(Boolean);
-            if(logic===2)return !hits.some(Boolean);
-            if(logic===3)return !hits.every(Boolean);
-            return hits.some(Boolean);
-        }
-        function relevantMemoryForLore(thread,scan){
-            // One rolling summary per story. Memory is a retrieval hint, NOT an instruction.
-            const memory=ensureSummaries(thread).filter(s=>s?.enabled!==false&&typeof s?.text==='string').flatMap(summary=>
-                summarySourceSpans(summary).filter(span=>!span.exchange).map(span=>summary.text.slice(span.start,span.end)));
-            return memory.join('\n').slice(-24000);
-        }
-        function activatedCharacterLore(char,thread,lastText,maxBudget,cacheFriendly=false,castName=''){
-            const book=getCharBook(char);
-            const diag={total:book.entries.length,eligible:0,triggered:[],included:[],skipped:[],recursivelyTriggered:[],tokens:0,budget:maxBudget,scanMessages:0,usedMemory:false};
-            if(!book.entries.length||maxBudget<=0)return {prefix:null,tail:null,diag};
-            const dialogue=thread.history.filter(m=>(m.role==='user'||m.role==='assistant')&&typeof m.text==='string');
-            // This is a retrieval window; it does not change the actual chat context window.
-            const recent=dialogue.slice(-32);
-            const scan=recent.map(storyMessageText).join('\n')+'\n'+String(lastText||'');
-            const memory=relevantMemoryForLore(thread,scan);
-            diag.scanMessages=recent.length;diag.usedMemory=!!memory;
-            const entries=book.entries;
-            const candidates=new Map();
-            const priorityOf=e=>Number.isFinite(Number(e.insertion_order??e.order))?Number(e.insertion_order??e.order):100;
-            const add=(i,reason,tier)=>{
-                const e=entries[i];if(!e||e.enabled===false||!String(e.content||'').trim())return false;
-                if(candidates.has(i))return false;
-                candidates.set(i,{i,e,reason,tier,order:priorityOf(e)});
-                return true;
-            };
-            entries.forEach((e,i)=>{
-                if(e.enabled===false||!String(e.content||'').trim())return;
-                diag.eligible++;
-                if(e.constant===true)add(i,'always active',0);
-                else if(loreEntryMatches(e,scan))add(i,'recent dialogue',1);
-                else if(memory&&loreEntryMatches(e,memory))add(i,'rolling memory',2);
-            });
-            // Follow links in activated lore. Limited to two passes, max 60 entries examined,
-            // and no entry can activate twice. Can be disabled per-entry in card metadata.
-            for(let pass=0;pass<2;pass++){
-                const source=[...candidates.values()].filter(x=>x.tier<=pass+2);
-                const added=[];
-                for(const {e} of source.slice(0,60)){
-                    if(e.exclude_recursion===true||e.extensions?.exclude_recursion===true)continue;
-                    const text=String(e.content||'');
-                    entries.forEach((target,i)=>{
-                        if(target.constant===true||target.prevent_recursion===true||target.extensions?.prevent_recursion===true)return;
-                        if(loreEntryMatches(target,text)&&add(i,'linked lore (depth '+(pass+1)+')',3+pass))added.push(i);
-                    });
-                }
-                if(!added.length)break;
-            }
-            const matches=[...candidates.values()].sort((a,b)=>a.tier-b.tier||b.order-a.order||a.i-b.i);
-            // Select complete entries and budget both headers when the lore is split.
-            const heading=castName?'[CHARACTER WORLD LOREBOOK FOR '+castName:'[CHARACTER WORLD LOREBOOK';
-            const prefix={heading:heading+' — activated entries]:',text:'',tokens:0};
-            const tail={heading:heading+' — triggered entries]:',text:'',tokens:0};
-            const loreMessage=(block,text=block.text)=>({role:'system',content:block.heading+'\n'+text});
-            let used=0;
-            for(const item of matches){
-                const e=item.e,name=(castName?castName+' · ':'')+String(e.comment||e.name||'Entry '+(item.i+1));
-                const line='['+name+'] '+String(e.content);
-                const block=cacheFriendly&&item.tier>0?tail:prefix;
-                const text=block.text?block.text+'\n\n'+line:line;
-                const cost=cacheFriendly?msgTokens(loreMessage(block,text))-block.tokens:estimateTokens(line)+6;
-                diag.triggered.push({name,reason:item.reason,tokens:cost});
-                if(used+cost>maxBudget){diag.skipped.push({name,reason:'token budget',tokens:cost});continue;}
-                block.text=text;block.tokens+=cost;used+=cost;
-                diag.included.push({name,reason:item.reason,tokens:cost});
-                if(item.tier>=3)diag.recursivelyTriggered.push(name);
-            }
-            diag.tokens=used;
-            return {prefix:prefix.text?loreMessage(prefix):null,tail:tail.text?loreMessage(tail):null,diag};
-        }
         function showLoreDiagnostics(diag){
             latestLoreDiagnostics=diag;
             const el=document.getElementById('lore-activation-diagnostics');if(!el)return;
@@ -3923,189 +3313,34 @@ function scrollToBottom(force=true) {
             const pins=diag.pinnedFacts;
             el.textContent=`Last request: ${diag.included.length}/${diag.total} entries included · ~${diag.tokens}/${diag.budget} lore tokens · scanned ${diag.scanMessages} messages${diag.usedMemory?' + rolling memory':''}.\nActivated: ${top||'(none)'}${skipped?'\nSkipped for budget: '+skipped:''}${pins?`\nPinned facts: ${pins.count}/${pins.total} included · ~${pins.tokens} tokens`:''}`;
         }
-        function buildRollingMemoryNote(summaries,budget){
-            const heading='Earlier conversation summaries. These may be incomplete; prefer actual recent messages when conflicting. A later exchange note may correct earlier memory.\n';
-            const sections=summaries.map(summary=>'[OLDER MEMORY] '+summary.text);
-            const full={role:'system',content:heading+sections.join('\n\n')};
-            if(summaries.length&&msgTokens(full)<=budget)return full;
-            const selected=[];
-            // Long summaries stay saved. Include the newest sections that actually fit.
-            for(let i=summaries.length-1;i>=0;i--){
-                const blocks=summaries[i].text.split('\n\n'+EXCHANGE_MEMORY_HEADING+'\n');
-                const prefix=blocks.shift();
-                const chunks=[...splitSummaryForCompaction(prefix).map(text=>'[OLDER MEMORY] '+text.trim()),
-                    ...blocks.map(text=>EXCHANGE_MEMORY_HEADING+'\n'+text)];
-                for(let j=chunks.length-1;j>=0;j--){
-                    const content=heading+[chunks[j],...selected].join('\n\n');
-                    if(msgTokens({content})<=budget)selected.unshift(chunks[j]);
-                }
-            }
-            return selected.length?{role:'system',content:heading+selected.join('\n\n')}:null;
-        }
-        function dialogueStartForBudget(costs,budget){
-            let start=costs.length;
-            while(start>0&&costs[start-1]<=budget){start--;budget-=costs[start];}
-            return start;
-        }
-        const NARRATIVE_PACING = [
-            'Maintain autonomous characters, independent NPC activity, and natural story progression.',
-            'Keep most responses around 120–220 words. Longer responses are appropriate when a scene genuinely requires them, but avoid excessive narration.',
-            'Advance the story one meaningful scene or development at a time. Do not compress hours of activity, multiple confrontations, major revelations, and several locations into a single response unless the player explicitly requests a time skip.',
-            'NPCs should continue acting independently, but allow events to unfold through interaction rather than lengthy narrative summaries.',
-            'End responses at natural opportunities for {{user}} to participate. Never control {{user}} or invent significant facts about their past.',
-            'Preserve established continuity. Introduce new developments gradually, allowing important discoveries, conflicts, and consequences to emerge through gameplay.'
-        ].join('\n');
-        const PROMPT_PRESETS = {
-            'scene-style': {
-                id:'scene-style',label:'Scene Style',summary:'Play the current scene through dialogue, gestures, and action.',
-                text:'Write the current scene through dialogue, gestures, and action. Use the voices and relationships established in the cards and story.'
-            },
-            'story-simulation': {
-                id:'story-simulation',label:'Story Simulation',trackContinuity:true,
-                summary:'Follow the timeline, what each character knows, and how their plans and relationships develop.',
-                text:[
-                    'Use each card’s voice, motives, boundaries, and relationships. Let dialogue, actions, and consequences carry emotion. Bring established plans and tensions into play when relevant, and let trust and conflicts change through interaction.',
-                    'Use explicit player corrections, pinned facts, and established events to resolve conflicts with older summaries or guesses. Track what happened, when it happened, and whom each person heard it from. Keep a character’s inference separate from what they know. Show off-screen developments through what the viewpoint can observe or learn.',
-                    'Follow the player’s stated actions and time skips. Leave the player’s words, thoughts, decisions, and unstated history to them.'
-                ].join('\n'),
-                openPacing:'Let NPCs pursue their own plans. Give connected developments room to unfold when the scene and the player’s actions support them.'
-            },
-        };
+        const {
+            PROMPT_PRESETS, presetById, pinnedFactsMessage, activatedCharacterLore,
+            assembleMessages, storyTurnInstruction, semanticRecallBudget, insertSemanticRecall
+        }=createMultiversePromptContext({
+            estimateTokens, msgTokens, storyMessageText, storyCast, storyCastPrompt, castTurnReminder,
+            getCharBook, activatedCastLore, ensureSummaries, summarySourceSpans, splitSummaryForCompaction,
+            EXCHANGE_MEMORY_HEADING, storyPinnedFacts, activeRememberedFacts,
+            replyLanguageForStory: thread=>STORY_REPLY_LANGUAGES.get(storyReplyLanguage(thread)),
+            authorNoteActive, authorNoteFrequency
+        });
 
-        function presetById(thread){
-            const id=thread?.promptPreset;
-            if(id==='vexa-voice'||id==='vexa-full'||id==='vexa-full-lite')return PROMPT_PRESETS['scene-style'];
-            return typeof id==='string'&&Object.hasOwn(PROMPT_PRESETS,id)?PROMPT_PRESETS[id]:null;
-        }
+        const {serializeStory,parseStoryFile,prepareStoryImport}=createMultiverseStoryFiles({
+            genId, castStoryReferences, castImportMap, importedCastParts, rememberableMessage,
+            authorNoteFrequency, storyReplyLanguage, presetById, storyModelChoice, validReasoningEffort, storyPinnedFacts,
+            summarySourceSpans, memoryCheckpointList, memoryCheckpointSourceCount, memoryCheckpointPrefix,
+            memoryCheckpointHash, sameSummaryCoverage, MEMORY_CHECKPOINT_MAX,
+            storyRememberedFacts, rememberedSource, rememberedNeedsReview, rememberedSourceHash
+        });
+
         function buildMessages(thread,char,lastText,reservedTokens=0,includePins=true,playerDraft=false){
-            if(!char)throw Error('Select a character first.');
-            const maxOutput=playerDraft?playerDraftOutputLimit():state.maxTokens;
-            const maxInput=config.maxContext-maxOutput-1024-reservedTokens;
-            if(maxInput<1000)throw Error('Context too small. Increase maximum context.');
-            const preset=playerDraft?null:presetById(thread);
-            const narrativePacing=!playerDraft&&thread.narrativePacing===true;
-            const cast=storyCast(thread);
-            const group=cast.length>1;
-            let systemPrompt;
-            if(playerDraft){
-                systemPrompt=`[PLAYER REPLY DRAFT]\nWrite one possible next message as ${state.persona.name||"the player"}. Match their recent messages and persona. Write only their own dialogue or actions in their usual format. Leave all NPC dialogue and reactions for the next story reply. Keep established relationships, timeline and facts. Respond to the current scene without a scene header or commentary.\nPersona: ${state.persona.desc||""}\nScene cast for reference: ${group?cast.map(card=>card.name).join(', '):char.name+'. '+(char.description||"")}`;
-            }else{
-                systemPrompt=group?storyCastPrompt(cast,char,state.persona.name||'the player'):
-                    `${char.mainPrompt||''}\n\nYou are ${char.name}.\nPersonality: ${char.personality||''}\nDescription: ${char.description||''}\nScenario: ${char.scenario||''}\nExamples: ${char.examples||''}`;
-                systemPrompt+=`\nUser is ${state.persona.name}: ${state.persona.desc}`;
-                systemPrompt+='\nFor clothing and removable accessories, follow the latest established state in the current scene. Treat outfits in profiles, backstory, summaries, and earlier scenes as habitual or historical. After a time skip or a scene change, carry an outfit forward only when continuity establishes it is still worn. Otherwise leave it unspecified.';
-                systemPrompt+='\nTreat *...* as narration. Characters can react to actions they observe, speech they hear, and messages they read, even within narration. Thoughts, intentions, and unspoken feelings are private to whoever has them. When a passage mixes action and thought, react to the observable action. Characters can guess from what they see or hear, but keep those guesses uncertain. Never acknowledge or quote another person’s private thoughts as though they were spoken aloud or sent in a message.';
-                if(preset)systemPrompt+=`\n\n[PROMPT PRESET \u2014 ${preset.label}]\n${preset.text}`;
-                if(preset?.openPacing&&!narrativePacing)systemPrompt+='\n'+preset.openPacing;
-            }
-            let postHistory=!playerDraft&&char.postHistory&&!group?'[POST-HISTORY INSTRUCTION]: '+char.postHistory:'';
-            const replyLanguage=STORY_REPLY_LANGUAGES.get(storyReplyLanguage(thread));
-            if(replyLanguage){
-                const languageInstruction=`\n\n[REPLY LANGUAGE] Write in ${replyLanguage}. Keep the character’s dialect, expressions, and intentional language switches.`;
-                if(postHistory)postHistory+=languageInstruction;
-                else systemPrompt+=languageInstruction;
-            }
-            const messages=[{role:'system',content:systemPrompt}];
-            const cacheFriendly=usesNanoGPT();
-            const lateLore=[];
-            const lore=thread.lorebook||{};
-            const relevantLore=Object.entries(lore).filter(([k])=>String(lastText||'').toLowerCase().includes(k.toLowerCase())).map(([k,v])=>`${k}: ${v}`);
-            if(relevantLore.length)(cacheFriendly?lateLore:messages).push({role:'system',content:'[STORY MEMORIES]:\n'+relevantLore.join('\n')});
-            const characterNote=!playerDraft&&!group&&char.charNote?{role:char.noteRole||'system',content:'[CHARACTER NOTE]: '+char.charNote}:null;
-            const notes=[];
-            if(postHistory)notes.push({role:'system',content:postHistory});
-            if(!playerDraft&&authorNoteActive(thread)&&thread.authorNote){
-                const userTurns=thread.history.filter(m=>m.role==='user').length;
-                if(userTurns>0&&userTurns%authorNoteFrequency(thread)===0){
-                    let note=thread.authorNote;
-                    if(narrativePacing){
-                        note=note.replace(/\r\n/g,'\n').replace('**NARRATIVE PACING**\n'+NARRATIVE_PACING,'').trim();
-                    }
-                    if(note)notes.push({role:'system',content:'[AUTHOR NOTE]: '+note});
-                }
-            }
-            if(!playerDraft&&thread.intimateSceneDetail===true){
-                notes.push({role:'system',content:'[INTIMATE SCENE DETAIL] During established intimate scenes, use more sensory detail and follow the pace set in the interaction.'});
-            }
-            if(narrativePacing){
-                notes.push({role:'system',content:'[NARRATIVE PACING]\n'+NARRATIVE_PACING.replaceAll('{{user}}',()=>state.persona.name||'the player')});
-            }
-            const noteTokens=notes.reduce((sum,m)=>sum+msgTokens(m),characterNote?msgTokens(characterNote):0);
-            const baseTokens=messages.reduce((sum,m)=>sum+msgTokens(m),0)+noteTokens+lateLore.reduce((sum,m)=>sum+msgTokens(m),0);
-            let available=maxInput-baseTokens;
-            if(available<100)throw Error('Character card and notes exceed context budget.');
-            const chatTurns=thread.history.filter(m=>m.role==='user'||m.role==='assistant');
-            const dialogueText=chatTurns.map(storyMessageText);
-            const dialogueCosts=dialogueText.map(content=>msgTokens({content}));
-            const newestCost=dialogueCosts.at(-1)||0;
-            if(newestCost>available)throw Error('Newest message exceeds context budget.');
-            // Reserve the recent conversation BEFORE using spare budget for lore.
-            let chatReserve=0;for(let i=chatTurns.length-1,n=0;i>=0&&n<6;i--,n++){
-                const cost=dialogueCosts[i];
-                if(chatReserve+cost>available)break;
-                chatReserve+=cost;
-            }
-            const enabledMem=ensureSummaries(thread).filter(s=>s?.enabled!==false&&typeof s?.text==='string'&&s.text);
-            const memoryCap=Math.max(0,Math.floor(maxInput*config.memoryPercent/100));
-            const memoryParts=enabledMem.flatMap(summary=>summarySourceSpans(summary).map(span=>({
-                text:summary.text.slice(span.start,span.end),sourceIds:span.sourceIds,exchange:span.exchange===true
-            })));
-            const outsideDialogue=new Set(chatTurns.slice(0,dialogueStartForBudget(dialogueCosts,available)).map(m=>m.mid));
-            const eligibleMemory=outside=>memoryParts.filter(part=>part.exchange?
-                part.sourceIds.length&&part.sourceIds.every(id=>outside.has(id)):
-                part.sourceIds.some(id=>outside.has(id)));
-            const memoryBeforeLore=buildRollingMemoryNote(eligibleMemory(outsideDialogue),Math.min(memoryCap,available-chatReserve));
-            const memoryReserve=memoryBeforeLore?msgTokens(memoryBeforeLore):0;
-            // User-maintained story facts take space from optional context after reserving recent dialogue and rolling memory.
-            const savedPins=[...storyPinnedFacts(thread),...activeRememberedFacts(thread)];
-            const pins=includePins?pinnedFactsMessage(savedPins,available-chatReserve-memoryReserve):null;
-            if(pins){messages.splice(1,0,pins.message);available-=pins.tokens;}
-            // Lore may use up to 35% of context, but never at the cost of reserved chat/memory.
-            const loreRoom=Math.max(0,Math.min(Math.floor(maxInput*0.35),24000,available-chatReserve-memoryReserve));
-            const worldLore=group?activatedCastLore(cast,thread,lastText,loreRoom,cacheFriendly):
-                activatedCharacterLore(char,thread,lastText,loreRoom,cacheFriendly);
-            if(worldLore.prefix)messages.push(worldLore.prefix);
-            if(worldLore.tail)lateLore.push(worldLore.tail);
-            worldLore.diag.totalPromptBudget=maxInput;
-            worldLore.diag.baseTokens=baseTokens+(pins?.tokens||0);
-            const remaining=maxInput-messages.reduce((sum,m)=>sum+msgTokens(m),0)-noteTokens-lateLore.reduce((sum,m)=>sum+msgTokens(m),0);
-            const rawStart=dialogueStartForBudget(dialogueCosts,remaining);
-            const outsideRaw=new Set(chatTurns.slice(0,rawStart).map(message=>message.mid));
-            const older=eligibleMemory(outsideRaw);
-            const memoryNote=buildRollingMemoryNote(older,Math.min(memoryCap,remaining-chatReserve));
-            const memUsed=memoryNote?msgTokens(memoryNote):0;
-            const start=dialogueStartForBudget(dialogueCosts,remaining-memUsed);
-            if(chatTurns.length&&start===chatTurns.length)throw Error('Newest message exceeds context budget.');
-            const included=chatTurns.slice(start);
-            const includedIds=new Set(included.map(message=>message.mid));
-            const recent=included.map((message,index)=>({role:message.role,content:dialogueText[start+index]}));
-            const omittedDialogueIds=new Set(chatTurns.slice(0,start).map(message=>message.mid));
-            if(memoryNote)messages.push(memoryNote);
-            // Keep the longer NanoGPT dialogue prefix reusable as keyword matches change.
-            const tailStart=cacheFriendly?Math.max(0,recent.length-2):0;
-            const prefix=recent.slice(0,tailStart),tail=recent.slice(tailStart);
-            if(characterNote){
-                const savedDepth=Number(char.noteDepth??4);
-                const depth=Number.isSafeInteger(savedDepth)&&savedDepth>=0?savedDepth:4;
-                const index=Math.max(0,recent.length-depth);
-                if(index<tailStart)prefix.splice(index,0,characterNote);
-                else tail.splice(index-tailStart,0,characterNote);
-            }
-            messages.push(...prefix,...lateLore);
-            const recallIndex=messages.length;
-            messages.push(...tail,...notes);
-            const estimated=messages.reduce((a,m)=>a+msgTokens(m),0);
-            worldLore.diag.estimatedTotal=estimated;
-            worldLore.diag.recentMessages=recent.length;
-            worldLore.diag.memoryTokens=memUsed;
-            if(savedPins.length)worldLore.diag.pinnedFacts={count:pins?.count||0,total:savedPins.length,tokens:pins?.tokens||0};
-            if(estimated>maxInput){
-                if(pins)return buildMessages(thread,char,lastText,reservedTokens,false,playerDraft);
-                throw Error('Context budget exceeded. Reduce reply tokens or shorten large notes.');
-            }
-            showLoreDiagnostics(worldLore.diag);
-            return {messages,estimated,recentCount:recent.length,memoriesUsed:older.length?Number(memUsed>0):0,loreDiagnostics:worldLore.diag,
-                includedIds,omittedDialogueIds,remaining:maxInput-estimated,recallIndex,optionalDialogue:recent.slice(0,Math.max(0,recent.length-6))};
+            const request=assembleMessages(thread,char,lastText,{
+                persona:state.persona, maxContext:config.maxContext,
+                maxOutput:playerDraft?playerDraftOutputLimit():state.maxTokens,
+                memoryPercent:config.memoryPercent, cacheFriendly:usesNanoGPT(),
+                reservedTokens, includePins, playerDraft
+            });
+            showLoreDiagnostics(request.loreDiagnostics);
+            return request;
         }
         async function autoRemember(){
             const thread=activeThread();if(!thread)return;
@@ -4121,470 +3356,12 @@ function scrollToBottom(force=true) {
                 thread.lorebook=lore;await saveState();renderLore();
             } catch(e){alert('Memory extraction failed: '+e.message);}finally{btn.disabled=false;btn.textContent='Auto-Remember';}
         }
-        const SCENE_FIELDS=['time','date','location','weather'];
-        const SCENE_EMPTY_FIELD=/^(?:[-—–]+|unchanged|unknown(?: time| date| location| weather)?|time|date|location|weather)?$/i;
-        const SCENE_CLOCK=/^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?$/i;
-        const SCENE_WEATHER_CUES=[
-            [/\b(?:thunder rumbles|lightning flashes|thunderstorm)\b/i,'Thunderstorms'],
-            [/\b(?:drizzl(?:e|es|ing)|light rain)\b/i,'Drizzle'],
-            [/\b(?:raindrops|raining|rain (?:falls|lashes|hits|beats|pours|patters))\b/i,'Rain'],
-            [/\b(?:snowing|snowflakes|snow falls)\b/i,'Snow'],
-            [/\b(?:overcast|dark clouds overhead)\b/i,'Overcast'],
-            [/\b(?:fog rolls|fog hangs|foggy)\b/i,'Foggy'],
-            [/\b(?:clear skies|cloudless sky)\b/i,'Clear'],
-            [/\b(?:sunlight|sunshine|catches the sun|the sun (?:beats|shines))\b/i,'Sunny']
-        ];
-        const SCENE_DATE_FORMAT=new Intl.DateTimeFormat('en-US',{
-            timeZone:'UTC',weekday:'long',year:'numeric',month:'long',day:'numeric'
-        });
-        const SCENE_TIME_FORMAT=new Intl.DateTimeFormat('en-US',{
-            timeZone:'UTC',hour:'numeric',minute:'2-digit',hour12:true
-        });
-        function takeSceneHeader(text){
-            const match=text.match(/^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)\s*([^\]\r\n]{0,320})\]\*{0,3}/u);
-            if(!match)return {fields:{},body:text};
-            const fields={};
-            for(const [index,part] of match[1].split('|').slice(0,4).entries()){
-                const value=part.trim();
-                let field=SCENE_FIELDS[index];
-                if(/^📍/u.test(value))field='location';
-                else if(/^(?:🗓️?|📅|📆)/u.test(value))field='date';
-                else if(index>1&&fields.location)field='weather';
-                const detail=value.replace(/^(?:🗓️?|📅|📆|📍)\s*/u,'').trim();
-                if(detail.length<=100&&!SCENE_EMPTY_FIELD.test(detail)){
-                    fields[field]=detail;
-                }
-            }
-            const date=sceneDateStamp(fields.date);
-            if(Number.isFinite(date))fields.date=SCENE_DATE_FORMAT.format(date);
-            else if(sceneDayNumber(fields.date))fields.date='Day '+sceneDayNumber(fields.date);
-            else delete fields.date;
-            if(fields.time&&!Number.isFinite(sceneClockWindow(fields.time)[0]))delete fields.time;
-            return {fields,body:text.slice(match[0].length).trimStart()};
-        }
-        // A provider can keep generating after the assistant's end token.
-        // Stop at the first turn boundary, even if another answer follows it.
-        const SCENE_PROMPT_START='[SCENE HEADER] Start with scene values in this format';
-        const ROLE_MARKERS=['<|end_of_sentence|>','<|user|>','<|assistant|>','<|system|>'];
-        function cleanReplyEnd(text,streaming=false){
-            if(text.includes('<')){
-                text=text.replace(/^\s*<[｜|]assistant[｜|]>\s*/iu,'');
-                // Skip quoted dialogue and inline code that mention a literal marker.
-                const tokens=/"[^"\n]*"|“[^”\n]*”|`[^`\n]*`|<[｜|](?:end[▁_]of[▁_]sentence|user|assistant|system)[｜|]>/giu;
-                for(const token of text.matchAll(tokens)){
-                    if(token[0][0]!=='<')continue;
-                    const suffix=text.slice(token.index+token[0].length);
-                    text=text.slice(0,token.index).trimEnd()+(/^\*{1,3}\s*$/.test(suffix)?suffix.trim():'');
-                    break;
-                }
-                if(streaming){
-                    const pos=text.lastIndexOf('<');
-                    if(pos>=0){
-                        const tail=text.slice(pos).replaceAll('｜','|').replaceAll('▁','_').toLowerCase();
-                        if(ROLE_MARKERS.some(marker=>marker.startsWith(tail)))text=text.slice(0,pos).trimEnd();
-                    }
-                }
-            }
-            // Some responses also echo the app's exact scene reminder without a role token.
-            const prompt=text.indexOf(SCENE_PROMPT_START);
-            if(prompt>=0&&!text.slice(text.lastIndexOf('\n',prompt)+1,prompt).trim()){
-                return text.slice(0,prompt).trimEnd();
-            }
-            if(streaming){
-                const line=text.lastIndexOf('\n')+1;
-                const tail=text.slice(line).trimStart();
-                if(tail&&SCENE_PROMPT_START.startsWith(tail))return text.slice(0,line).trimEnd();
-            }
-            return text;
-        }
-        function splitStoryReply(raw,streaming=false){
-            raw=cleanReplyEnd(raw,streaming);
-            // Some copied replies wrap the header and the entire scene in one italic span.
-            raw=raw.replace(/^(\*\[\s*(?:🕰️?|⏰|🕒)[^\]\r\n]{1,320}\])([^\s*][\s\S]*)\*$/u,
-                (all,header,story)=>header+'*\n\n'+story+(story.endsWith('*')&&!story.endsWith('**')?'*':''));
-            const opening=takeSceneHeader(raw);
-            const banner=raw.slice(0,raw.length-opening.body.length);
-            let body=opening.body.trimStart();
-            const reasoning=[];
-            const sceneLine=/^[ \t]*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)/gmu;
-            // Work on the accumulated stream so a packet can end anywhere in a tag.
-            const tail=streaming&&body.match(/<\/?[a-z]*(?:\s[^<>]*)?$/i);
-            if(tail&&['think','thinking','reasoning','analysis'].some(name=>{
-                const part=tail[0].toLowerCase().split(/\s/)[0];
-                return ('<'+name+'>').startsWith(part)||('</'+name+'>').startsWith(part);
-            }))body=body.slice(0,tail.index);
-
-            // A template may have supplied the first opening tag outside the response.
-            const first=body.match(/<(\/?)(think|thinking|reasoning|analysis)\s*>/i);
-            if(first?.[1]&&!/["'“‘`]$/.test(body.slice(0,first.index))){
-                reasoning.push(body.slice(0,first.index).trim());
-                body=body.slice(first.index+first[0].length).trimStart();
-            }
-            let visible='';
-            for(let tag; (tag=body.match(/<(think|thinking|reasoning|analysis)\b[^>]*>/i));){
-                visible+=body.slice(0,tag.index);
-                body=body.slice(tag.index+tag[0].length);
-                const end=new RegExp('</'+tag[1]+'\\s*>','i').exec(body);
-                if(!end){
-                    // Wait for the close even if the model quotes a scene in its notes.
-                    // At end of input a complete scene can rescue a missing closing tag.
-                    let boundary=body.length;
-                    if(!streaming&&!visible.trim()){
-                        for(const match of body.matchAll(sceneLine)){
-                            const answer=takeSceneHeader(body.slice(match.index));
-                            if(answer.fields.time&&answer.fields.date&&answer.body.trim())boundary=match.index;
-                        }
-                    }
-                    reasoning.push(body.slice(0,boundary).trim());
-                    body=body.slice(boundary);
-                    break;
-                }
-                reasoning.push(body.slice(0,end.index).trim());
-                body=body.slice(end.index+end[0].length);
-            }
-            body=(visible+body).trimStart();
-
-            // Plain text needs evidence of writing instructions outside quoted dialogue.
-            const planningStart=/^\*{0,3}(?:(?:okay|ok|alright|all right|so)[,.\s]+){0,2}(?:let(?:'|’)s (?:see|think|break)|let me think|the (?:user|player)\b|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
-            const playerBrief=/\bthe (?:user|player)\b/i;
-            const modelDirection=/\b(?:my task is to|(?:my|the) response should|(?:I|we) (?:need|have) to (?:respond|write|reply|continue|stay in character|avoid making decisions for)|(?:I|we) should (?:respond|write|reply|continue) (?:as|in character|the next))\b/i;
-            function isPlanning(text,hasBoundary=false){
-                const narration=sceneNarration(text);
-                if(!modelDirection.test(narration))return false;
-                if(hasBoundary&&playerBrief.test(narration))return true;
-                return planningStart.test(narration)&&(!playerBrief.test(narration)||
-                    /\bthe (?:user|player) (?:is|has|wants|asked)\b/i.test(narration));
-            }
-            // Require a second valid header before moving a metadata recap into Thinking.
-            const recapClock=/^\*{0,3}(?:it['’]s|it is|the (?:current )?time is)\s+\d{1,2}:\d{2}\b/i;
-            function sceneRecap(prefix){
-                return recapClock.test(prefix)&&!/[“"]/.test(prefix)&&
-                    /\b(?:the scene is set|the weather is (?:not specified|unspecified))\b/i.test(prefix);
-            }
-            for(const match of body.matchAll(sceneLine)){
-                const prefix=body.slice(0,match.index);
-                const answer=body.slice(match.index).trimStart();
-                const header=takeSceneHeader(answer);
-                if(!header.fields.time)continue;
-                if(isPlanning(prefix,true)||sceneRecap(prefix)){
-                    return {text:answer,reasoning:[...reasoning,prefix.trim()].join('\n\n').trim()};
-                }
-                // A timestamp by itself after a complete reply isn't another scene.
-                if(!streaming&&header.fields.date&&!header.body&&prefix.trim()){
-                    body=prefix.trimEnd();
-                    return {text:banner+body,reasoning:reasoning.join('\n\n').trim()};
-                }
-            }
-            if(streaming&&recapClock.test(body))return {text:'',reasoning:reasoning.join('\n\n').trim()};
-            if(isPlanning(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
-            const possibleOpening=["it's",'it’s','it is','the current time','the time','okay','alright','all right','so','let','the user','the player','we need','my task'];
-            const lead=body.replace(/^\*{1,3}/,'').toLowerCase();
-            if(streaming&&(planningStart.test(body)||lead.length<32&&possibleOpening.some(opening=>
-                opening.startsWith(lead)||lead.startsWith(opening)))){
-                return {text:'',reasoning:reasoning.join('\n\n').trim()};
-            }
-            if(!reasoning.length&&!tail)return {text:raw,reasoning:''};
-            const text=!body||takeSceneHeader(body).body!==body?body:banner+body;
-            return {text,reasoning:reasoning.join('\n\n').trim()};
-        }
-        function storyMessageText(message){
-            return message.role==='assistant'?splitStoryReply(message.text).text:message.text;
-        }
-        function completionReasoning(message){
-            const direct=completionContent(message?.reasoning_content)||completionContent(message?.reasoning)||
-                completionContent(message?.thinking);
-            if(direct)return direct;
-            // Providers may interleave typed thinking and answer blocks in content.
-            for(const parts of [message?.reasoning_details,message?.content]){
-                if(!Array.isArray(parts))continue;
-                const notes=parts.map(part=>{
-                    switch(part?.type){
-                        case 'thinking':return part.thinking??part.text;
-                        case 'reasoning':case 'reasoning.text':return part.text;
-                        case 'reasoning.summary':return part.summary;
-                    }
-                }).filter(value=>typeof value==='string').join('');
-                if(notes)return notes;
-            }
-            return '';
-        }
-        function sceneNarration(text){
-            return text.replace(/"[^"\n]*"|“[^”\n]*”/g,'');
-        }
-        function narratedSceneLocation(text,openingScenario=''){
-            const narration=sceneNarration(text);
-            const label=narration.match(/^\s*\*{0,3}(?:current location|location|setting):\s*([^\n*|\]]{1,100})/im);
-            if(label&&!SCENE_EMPTY_FIELD.test(label[1].trim()))return label[1].trim();
-            const transitions=narration.matchAll(/\b(?:steps?|walks?|ducks?|climbs?|gets?|go(?:es)?|heads?|emerges?)\s+(into|through|out of)\s+(?:the |a |an )?(passenger (?:seat|side)|driver(?:'s|’s)? seat|car|truck|prison exit|public exit|main entrance|parking lot|kitchen|living room|bedroom|foyer|hallway|garage|lobby|apartment)\b/gi);
-            const transition=Array.from(transitions).at(-1);
-            if(!transition)return '';
-            const direction=transition[1].toLowerCase(),latest=transition[2].toLowerCase();
-            if(/^(?:passenger|driver|car$)/.test(latest))return direction==='out of'?'Outside the car':'Inside the car';
-            if(/^(?:prison|public) exit$/.test(latest)){
-                // A card can name the venue while its opening greeting just says "the prison exit".
-                const facility=openingScenario.match(/\b(?:prison|public) exit of ([A-Z][\w’'-]*(?: [A-Z][\w’'-]*){1,8})\b/);
-                if(facility)return facility[1]+' — public exit';
-            }
-            return direction==='out of'?'Outside the '+latest:latest[0].toUpperCase()+latest.slice(1);
-        }
-        function narratedSceneWeather(text){
-            const narration=sceneNarration(text);
-            const label=narration.match(/^\s*\*{0,3}(?:current weather|weather):\s*([^\n*|\]]{1,100})/im);
-            if(label&&!SCENE_EMPTY_FIELD.test(label[1].trim()))return label[1].trim();
-            const condition=SCENE_WEATHER_CUES.find(([pattern])=>pattern.test(narration))?.[1];
-            const temperature=narration.match(/-?\d{1,3}(?:\.\d+)?\s*°\s*[CF]\b/i)?.[0];
-            return [condition,temperature].filter(Boolean).join(', ');
-        }
-        function narratedDaybreak(narration){
-            const firstLight=/(?:^|[.!?\n])\s*\**\s*(?:the )?(?:(?:first )?(?:(?:gray|grey|pale|faint|soft) )?light of dawn|dawn light|morning light)\s+(?:(?:starts?|begins?|started|began) to\s+)?(?:creeps?|crept|spills?|spilled|filters?|filtered)\b/i;
-            const sunrise=/(?:^|[.!?\n])\s*\**\s*(?:the sun (?:rises|rose|is rising|comes up|came up)\b|(?:dawn|daybreak) (?:breaks|broke|arrives|arrived)(?=\s*(?:[,.!?*]|$)|\s+(?:at|over|through|across)\b))/i;
-            return firstLight.test(narration)||sunrise.test(narration);
-        }
-        function narratedSceneTime(text){
-            const timeExpression=String.raw`(?:\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?|(?:[01]?\d|2[0-3]):[0-5]\d|(?:almost|nearly|just before|after|just after|past) midnight|late at night|late night|early morning|morning|afternoon|evening|night|noon|midnight)`;
-            const sceneLead=new RegExp(String.raw`^\s*\*{0,3}(?:(?:current time|time):\s*|it(?:['’]s| is)\s+)?(${timeExpression})(?=$|[\s.,!?*])`,'i');
-            const clockReading=new RegExp(String.raw`\b(?:(?:glances?|looks?|checks?)(?:\s+(?:at|up at|towards?))?\s+(?:the\s+)?(?:[\w'-]+\s+){0,4}clock|clock\s+(?:reads|shows|says))[^\r\n]{0,70}?\b(${timeExpression})(?=$|[\s.,!?*"”])`,'i');
-            const narration=sceneNarration(text);
-            const lead=sceneLead.exec(narration)?.[1];
-            const reading=clockReading.exec(text)?.[1];
-            const raw=Number.isFinite(sceneClockMinutes(lead))?lead:reading||(narratedDaybreak(narration)?'dawn':lead);
-            if(!raw)return '';
-            const minutes=sceneClockMinutes(raw);
-            if(Number.isFinite(minutes))return SCENE_TIME_FORMAT.format(minutes*60000);
-            const wording=raw.toLowerCase();
-            if(/^(?:almost|nearly|just before) midnight$/.test(wording))return 'Almost midnight';
-            if(/^(?:after|just after|past) midnight$/.test(wording))return 'After midnight';
-            return wording.startsWith('late')?'Late night':wording[0].toUpperCase()+wording.slice(1);
-        }
-        function openingSceneLocation(scenario,greeting){
-            const venue=/(?:\b(?:at|inside|in)\s+(?:a|an|the)\s+|\b(?=closed diner\b))((?:[\p{L}’'-]+\s+){0,4}(?:diner|café|cafe|laundromat|restaurant|bar|pub|motel|hotel|library|apartment|house|kitchen|office|shop|parking lot))\b/iu;
-            const match=scenario.match(venue)||greeting.match(venue);
-            const location=match?.[1].trim();
-            return location?location[0].toUpperCase()+location.slice(1):'';
-        }
-        function sceneFromHistory(history,openingScenario=''){
-            // A legacy blank-location/noon/clear header came from the old default.
-            const scene={};
-            for(let i=history.length-1;i>=0&&SCENE_FIELDS.some(field=>!scene[field]);i--){
-                const message=history[i];
-                if((message.role!=='assistant'&&message.role!=='user')||typeof message.text!=='string')continue;
-                const {fields,body}=takeSceneHeader(storyMessageText(message));
-                if(message.role==='assistant'&&fields.time==='12:00 PM'&&!fields.location&&fields.weather==='Clear'){
-                    delete fields.time;
-                    delete fields.weather;
-                }
-                const current=message.role==='assistant'?recoverSceneDaybreak(fields,body):fields;
-                for(const field of SCENE_FIELDS)scene[field]||=current[field];
-                scene.time||=narratedSceneTime(body);
-                scene.location||=narratedSceneLocation(body,i===0?openingScenario:'');
-                scene.weather||=narratedSceneWeather(body);
-            }
-            const {fields,body}=takeSceneHeader(openingScenario);
-            for(const field of SCENE_FIELDS)scene[field]||=fields[field];
-            scene.time||=narratedSceneTime(body);
-            scene.location||=openingSceneLocation(body,history[0]?.role==='assistant'?history[0].text||'':'');
-            scene.weather||=narratedSceneWeather(body);
-            return scene;
-        }
-        function formatSceneHeader({time,date,location,weather}){
-            return `*[🕰️ ${sceneClockLabel(time)||'—'} | 🗓️ ${date||'—'} | 📍 ${location||'—'} | ${weather||'—'}]*`;
-        }
-        function sceneClockMinutes(time){
-            const twentyFourHour=time?.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
-            if(twentyFourHour)return Number(twentyFourHour[1])*60+Number(twentyFourHour[2]);
-            const match=time?.match(SCENE_CLOCK);
-            if(!match||Number(match[1])<1||Number(match[1])>12)return NaN;
-            return (Number(match[1])%12+(match[3].toLowerCase()==='p'?12:0))*60+Number(match[2]||0);
-        }
-        function sceneDateStamp(date){
-            const value=date?.replace(/(\d)(?:st|nd|rd|th)\b/gi,'$1');
-            if(!value||!/\b\d{4}\b/.test(value)||!/\b\d{1,2}\b/.test(value))return NaN;
-            return Date.parse(value+' UTC');
-        }
-        function sceneDayNumber(date){
-            const day=Number(date?.match(/^Day ([1-9]\d{0,6})$/i)?.[1]);
-            return Number.isFinite(day)?day:0;
-        }
-        function advanceSceneDate(date,days){
-            const day=sceneDayNumber(date);
-            if(day)return 'Day '+Math.max(1,day+days);
-            const stamp=sceneDateStamp(date);
-            return Number.isFinite(stamp)?SCENE_DATE_FORMAT.format(stamp+days*86400000):undefined;
-        }
-        function statedSceneDate(text){
-            const narration=sceneNarration(text);
-            const labelled=narration.match(/^\s*\*{0,3}(?:(?:scene date|release date|date)\s*:\s*|today is\s+)([^\n*|.!?]{1,90})/im);
-            const leading=narration.match(/^\s*\*{0,3}((?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2})(?=[\s,.!?:*—–-]|$)/i);
-            const date=sceneDateStamp(labelled?.[1].trim()||leading?.[1]);
-            return Number.isFinite(date)?SCENE_DATE_FORMAT.format(date):undefined;
-        }
-        function sceneClockWindow(time){
-            const minutes=sceneClockMinutes(time);
-            if(Number.isFinite(minutes))return [minutes,minutes,minutes];
-            const wording=time?.toLowerCase()||'';
-            if(/^(?:almost|nearly|just before) midnight$/.test(wording))return [1380,1439,1435];
-            if(/^(?:after|just after|past) midnight$/.test(wording))return [0,59,5];
-            if(/^late (?:at )?night$/.test(wording))return [1320,1439,1380];
-            if(wording==='dawn')return [240,479,360];
-            if(/^early morning$/.test(wording))return [0,719,420];
-            const daypart=wording.match(/\b(midnight|morning|noon|afternoon|evening|night)\b/)?.[1];
-            // The third value is a clock time to use when the story gives only a daypart.
-            const dayparts={midnight:[0,0,0],morning:[0,719,540],noon:[720,720,720],
-                afternoon:[720,1079,900],evening:[1080,1259,1140],night:[1260,1439,1320]};
-            return dayparts[daypart]||[NaN,NaN,NaN];
-        }
-        function sceneClockLabel(time){
-            const minutes=sceneClockWindow(time)[2];
-            return Number.isFinite(minutes)?SCENE_TIME_FORMAT.format(minutes*60000):'';
-        }
-        function recoverSceneDaybreak(fields,body){
-            const before=sceneClockWindow(fields.time)[2];
-            const [dawnStart]=sceneClockWindow('Dawn');
-            // Older replies can still have a timestamp from before the narrated daybreak.
-            if(!(before<dawnStart||before>=12*60)||narratedSceneTime(body)!=='Dawn')return fields;
-            return {...fields,time:sceneClockLabel('Dawn'),
-                date:before>=12*60?advanceSceneDate(fields.date,1):fields.date};
-        }
-        function displaySceneClock(text){
-            const {fields,body}=takeSceneHeader(text);
-            if(!fields.time)return text;
-            const current=recoverSceneDaybreak(fields,body);
-            if(current!==fields)return formatSceneHeader(current)+'\n\n'+body;
-            const clock=sceneClockLabel(fields.time);
-            if(clock===fields.time)return text;
-            return text.slice(0,text.length-body.length).replace(fields.time,clock)+body;
-        }
-        function advanceSceneTime(scene,offset){
-            const minutes=sceneClockWindow(scene.time)[2];
-            if(!Number.isFinite(minutes))return {};
-            const elapsed=minutes+offset;
-            return {time:SCENE_TIME_FORMAT.format(elapsed*60000),date:advanceSceneDate(scene.date,Math.floor(elapsed/1440))};
-        }
-        function elapsedSceneTime(text,scene){
-            const elapsed=sceneNarration(text).match(/(?:^|[\n.,;!?*]\s*)(\d{1,3})\s*(seconds?|minutes?|hours?)\s+(?:later|pass(?:es|ed)?)(?=$|[\s.,;!?*])/i);
-            if(!elapsed)return {};
-            const unit=elapsed[2].toLowerCase()[0];
-            const minutes=Number(elapsed[1])*(unit==='h'?60:unit==='s'?1/60:1);
-            return advanceSceneTime(scene,minutes);
-        }
-        function playerSceneTime(text,scene){
-            const explicitHeader=takeSceneHeader(text).fields;
-            if(Object.keys(explicitHeader).length)return explicitHeader;
-            const statedDate=statedSceneDate(text);
-            const narrative=sceneNarration(text);
-            const nextDay=narrative.match(/(?:^|[\n.!?*]\s*)(?:the )?(?:next|following) (morning|afternoon|evening|day)\b/i);
-            if(nextDay){
-                const daypart=nextDay[1].toLowerCase();
-                return {
-                    time:daypart==='day'?null:daypart[0].toUpperCase()+daypart.slice(1),
-                    date:statedDate||advanceSceneDate(scene.date,1)
-                };
-            }
-            const elapsed=elapsedSceneTime(text,{...scene,date:statedDate||scene.date});
-            if(elapsed.time)return elapsed;
-            const stated=narrative.match(/(?:^|[\n.!?*]\s*)(?:it(?:’s|'s| is)(?: now)?|the time is)\s+(\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?)(?=\s|$|[,.!?*])/i);
-            const statedTime=sceneClockLabel(stated?.[1])||narratedSceneTime(text);
-            if(statedTime)return {time:statedTime,date:statedDate};
-            if(/\b(?:disappear(?:s|ed)?|vanish(?:es|ed)?|head(?:s|ed)?|drive(?:s|n)?|drove|walk(?:s|ed)?|step(?:s|ped)?)\s+into the night\b|(?:^|[\n.!?*]\s*)night (?:falls|has fallen)\b/i.test(narrative)){
-                return {time:'Night',date:statedDate||scene.date};
-            }
-            return statedDate?{date:statedDate}:{};
-        }
-        function sceneHeaderReminder(previous,cue){
-            const current={...previous,...cue,date:cue.date||previous.date};
-            const cueText=Object.values(cue).filter(Boolean).join(' | ');
-            let dateRule='Establish a plausible in-world calendar date (weekday, month day, year). Use any date established in the story. When the setting is deliberately undated, use Day 1.';
-            if(sceneDayNumber(current.date)){
-                dateRule='The supplied story day is provisional. Establish a plausible calendar date (weekday, month day, year) for the current scene, even if no exact date was given. When the setting is deliberately undated, keep the supplied story day and advance it at midnight.';
-            }else if(current.date){
-                dateRule='Keep the supplied date. When a scene naturally crosses midnight, advance by one calendar day.';
-            }
-            const timeRule=current.time
-                ?'The supplied time is the starting point for this reply. Advance it as time passes in the scene.'
-                :'Choose a plausible clock time from the opening scene, activities and latest player turn.';
-            return {
-                role:'system',
-                content:SCENE_PROMPT_START+', then write the reply on a new line. '+dateRule+' '+timeRule+
-                    ' Apply any elapsed time given by the player once. Write the time as H:MM AM or PM. Carry place and weather forward as the scene progresses. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. Leave the weather blank when the scene supplies no clue. Keep plans and memories separate from the current scene.\n'+formatSceneHeader(current)+
-                    (cueText?'\nUse these details from the latest player turn: '+cueText:'')
-            };
-        }
-        function sceneClockStalled(history,scene){
-            const minute=sceneClockWindow(scene.time)[2];
-            if(!Number.isFinite(minute))return false;
-            let repeated=0;
-            for(let index=history.length-1;index>=0;index--){
-                const message=history[index];
-                if(message.role!=='assistant'||typeof message.text!=='string')continue;
-                const {fields}=takeSceneHeader(storyMessageText(message));
-                if(fields.date!==scene.date||sceneClockWindow(fields.time)[2]!==minute)return false;
-                if(++repeated===3)return true;
-            }
-            return false;
-        }
-        function sceneReplyText(text,previous,cue,clockStalled){
-            const {fields,body}=takeSceneHeader(text);
-            const storyText=stripSceneHeaders(body);
-            const previousDate=previous.date||(previous.time||previous.location?'Day 1':undefined);
-            const priorCalendarDate=sceneDayNumber(previousDate)?undefined:previousDate;
-            const replyCalendarDate=sceneDayNumber(fields.date)?undefined:fields.date;
-            const scene={...previous,...fields,
-                date:cue.date||priorCalendarDate||replyCalendarDate||statedSceneDate(storyText)||previousDate||fields.date};
-            const narratedTime=narratedSceneTime(storyText);
-            const [narratedStart,narratedEnd]=sceneClockWindow(narratedTime);
-            const exactNarration=Number.isFinite(narratedStart)&&narratedStart===narratedEnd;
-            const elapsed=cue.time===undefined&&!exactNarration?elapsedSceneTime(storyText,{...previous,date:previousDate}):{};
-            if(narratedTime){
-                const [start,end]=sceneClockWindow(narratedTime);
-                const [headerStart,headerEnd]=sceneClockWindow(fields.time);
-                if(!fields.time||headerEnd<start||headerStart>end||!Number.isFinite(sceneClockMinutes(fields.time))){
-                    scene.time=narratedTime;
-                }
-            }
-            if(!Number.isFinite(sceneClockMinutes(scene.time))&&scene.date===previous.date){
-                const established=sceneClockMinutes(previous.time);
-                const [start,end]=sceneClockWindow(scene.time);
-                if(established>=start&&established<=end)scene.time=previous.time;
-            }
-            scene.location=fields.location||narratedSceneLocation(body)||previous.location;
-            scene.weather=fields.weather||narratedSceneWeather(body)||previous.weather;
-            if(elapsed.time){
-                scene.time=elapsed.time;
-                if(elapsed.date&&(!sceneDayNumber(elapsed.date)||sceneDayNumber(scene.date)))scene.date=elapsed.date;
-            }
-            for(const field of SCENE_FIELDS)if(cue[field])scene[field]=cue[field];
-            if(cue.time===null&&!fields.time&&!narratedTime)delete scene.time;
-            if(!scene.date&&(scene.time||scene.location))scene.date='Day 1';
-            const before=sceneClockWindow(previous.time)[2], after=sceneClockWindow(scene.time)[2];
-            const [dawnStart,dawnEnd]=sceneClockWindow('Dawn');
-            const overnightDawn=before>=12*60&&after>=dawnStart&&after<=dawnEnd&&
-                (narratedTime==='Dawn'||cue.time==='Dawn'||narratedDaybreak(sceneNarration(storyText)));
-            if(!cue.date&&!elapsed.date&&previousDate&&scene.date===previousDate&&((before>=22*60&&after<2*60)||overnightDawn)){
-                scene.date=advanceSceneDate(previousDate,1);
-            }
-            if(cue.time===undefined&&scene.date===previousDate&&after<before)scene.time=previous.time;
-            if(clockStalled&&storyText.trim()&&cue.time===undefined&&!cue.date&&!elapsed.time&&!exactNarration&&
-                scene.date===previousDate&&sceneClockWindow(scene.time)[2]===before){
-                // The model can echo the prompt timestamp indefinitely. Use a minute for an untimed turn.
-                const next=advanceSceneTime(scene,1);
-                if(next.time)Object.assign(scene,next);
-            }
-            return {text:formatSceneHeader(scene)+(storyText.trim()?'\n\n'+storyText:''),body:storyText};
-        }
-        function openingStoryGreeting(character){
-            const text=character.firstMes;
-            const scenario=character.scenario||'';
-            const greeting=takeSceneHeader(text);
-            const scene={...sceneFromHistory([{role:'assistant',text}],scenario),...recoverSceneDaybreak(greeting.fields,greeting.body)};
-            scene.date||=statedSceneDate(greeting.body)||statedSceneDate(scenario);
-            if(!SCENE_FIELDS.some(field=>scene[field]))return greeting.body;
-            scene.date||='Day 1';
-            return formatSceneHeader(scene)+(greeting.body?'\n\n'+greeting.body:'');
-        }
-        function stripSceneHeaders(text){
-            for(let body=takeSceneHeader(text).body;body!==text;body=takeSceneHeader(text).body)text=body;
-            return text;
-        }
+        const {
+            displaySceneClock, narratedSceneLocation, narratedSceneWeather,
+            openingStoryGreeting, playerSceneTime,
+            sceneClockStalled, sceneDayNumber, sceneFromHistory,
+            sceneReplyText, statedSceneDate, takeSceneHeader
+        }=MULTIVERSE_SCENE_CLOCK;
         async function runStream(thread,text,{reply,regenerate=false,continuation=reply?.continuation===true}={}){
             if(generatingThread)return;
             generatingThread=thread;
@@ -4612,7 +3389,7 @@ function scrollToBottom(force=true) {
                 const lastDialogue=promptThread.history.findLastIndex(message=>message.role==='user'||message.role==='assistant');
                 const priorHistory=!continuation&&promptThread.history[lastDialogue]?.role==='user'
                     ?promptThread.history.slice(0,lastDialogue):promptThread.history;
-                const previousScene=sceneFromHistory(priorHistory,char?.scenario||'');
+                const previousScene=sceneFromHistory(priorHistory,char?.scenario||'',storyMessageText);
                 if(!previousScene.date||sceneDayNumber(previousScene.date)){
                     previousScene.date=statedSceneDate(takeSceneHeader(promptThread.history[0]?.text||'').body)||
                         statedSceneDate(char?.scenario||'')||previousScene.date||
@@ -4623,14 +3400,9 @@ function scrollToBottom(force=true) {
                     previousScene.location=timeCue.location||narratedSceneLocation(text)||previousScene.location;
                     previousScene.weather=timeCue.weather||narratedSceneWeather(text)||previousScene.weather;
                 }
-                const clockStalled=sceneClockStalled(priorHistory,previousScene);
-                const transient=sceneHeaderReminder(previousScene,timeCue);
+                const clockStalled=sceneClockStalled(priorHistory,previousScene,storyMessageText);
+                const transient=storyTurnInstruction(previousScene,timeCue,cast,continuation);
                 const precedingReply=continuation?promptThread.history.findLast(m=>m.role==='assistant'):null;
-                if(continuation){
-                    transient.role='user';
-                    transient.content+='\n\nContinue from where the preceding reply stopped. Write the next beat as a new reply. Avoid repeating or recapping it. Leave the player’s words, actions and choices to the player.';
-                    if(cast.length>1)transient.content+=' Use the cast markers for any characters who act.';
-                }else if(cast.length>1)transient.content+='\n\n'+castTurnReminder(cast);
                 const reservedTokens=msgTokens(transient);
                 const request=buildMessages(promptThread,char,text,reservedTokens);
                 if(activeThread()===thread){
@@ -4925,94 +3697,8 @@ function scrollToBottom(force=true) {
             renderSceneReferenceEditor();
             document.getElementById('edit-scene-reference-status').textContent='Profile picture selected for scene images. Select Save Changes.';
         };
-        document.getElementById('avatar-crop-mode').addEventListener('change',e=>{ avatarCropState.mode=e.target.value; renderAvatarCropPreview(); });
-        document.getElementById('avatar-crop-zoom').addEventListener('input',e=>{ avatarCropState.zoom=Math.max(1,Number(e.target.value)/100); renderAvatarCropPreview(); });
-        document.getElementById('avatar-crop-panx').addEventListener('input',e=>{ avatarCropState.panX=Number(e.target.value)/100; renderAvatarCropPreview(); });
-        document.getElementById('avatar-crop-pany').addEventListener('input',e=>{ avatarCropState.panY=Number(e.target.value)/100; renderAvatarCropPreview(); });
-        // Pointer drag to position the portrait directly on desktop and touch devices.
-        const avatarCropStage=document.getElementById('avatar-crop-stage');
-        let cropDrag=null;
-        avatarCropStage.addEventListener('pointerdown',e=>{
-            if(!avatarCropState.img)return;
-            cropDrag={pointerId:e.pointerId,x:e.clientX,y:e.clientY,panX:avatarCropState.panX,panY:avatarCropState.panY};
-            avatarCropStage.setPointerCapture(e.pointerId);
-        });
-        avatarCropStage.addEventListener('pointermove',e=>{
-            if(!cropDrag||e.pointerId!==cropDrag.pointerId)return;
-            const tx=avatarCropTransforms();if(!tx)return;
-            const maxPanX=(tx.drawW-tx.stageW)/2,maxPanY=(tx.drawH-tx.stageH)/2;
-            if(maxPanX>0)avatarCropState.panX=Math.max(-1,Math.min(1,cropDrag.panX+(e.clientX-cropDrag.x)/maxPanX));
-            if(maxPanY>0)avatarCropState.panY=Math.max(-1,Math.min(1,cropDrag.panY+(e.clientY-cropDrag.y)/maxPanY));
-            document.getElementById('avatar-crop-panx').value=String(Math.round(avatarCropState.panX*100));
-            document.getElementById('avatar-crop-pany').value=String(Math.round(avatarCropState.panY*100));
-            renderAvatarCropPreview();
-        });
-        avatarCropStage.addEventListener('pointerup',()=>{cropDrag=null});
-        avatarCropStage.addEventListener('pointercancel',()=>{cropDrag=null});
-        document.getElementById('avatar-crop-save-btn').addEventListener('click', async ()=>{ try{const result=avatarCropResult();const cb=avatarCropState.callback;if(!result)throw new Error('No image loaded');if(cb)await cb(result);closeAvatarCropper();}catch(e){alert('Could not save portrait: '+e.message);} });
-        window.addEventListener('resize',()=>{ if(!document.getElementById('avatar-crop-modal').classList.contains('hidden')) renderAvatarCropPreview(); });
-        
-        // Emoji UI lives outside the saved story; no effect on messages until Send.
-        (()=>{
-            const input=document.getElementById('user-input');
-            const toggle=document.getElementById('emoji-button');
-            const picker=document.getElementById('emoji-picker');
-            const search=document.getElementById('emoji-search');
-            const tabs=document.getElementById('emoji-categories');
-            const results=document.getElementById('emoji-results');
-            const groups=[
-                ['Smileys','😀 😃 😄 😁 😆 😅 😂 🤣 😊 🙂 🙃 😉 😍 🥰 😘 😋 😎 🤩 🥳 😏 😒 😔 😢 😭 😤 😡 🤯 😳 🥺 😬 🫠 🤔 🤗 🤭 🫣 🤫 😴 🤒 🤢 🤮 😈 👻 💀 🤖 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ❤️‍🔥 💕 💖 💗 💘'],
-                ['Gestures','👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👋 🤚 🖐️ ✋ 🖖 👏 🙌 👐 🤲 🙏 💪 🫶 🫰 🖕 ☝️ 👆 👇 👉 👈 ✊ 👊 🤛 🤜 🤝'],
-                ['People','👶 🧒 👦 👧 🧑 👨 👩 👴 👵 👮 🕵️ 👩‍⚕️ 👨‍⚕️ 👩‍💻 👨‍💻 🧙 🧛 🧝 🧟 🧞 🧜 🧚 🦸 🦹 🥷 👑 💃 🕺 👫 👭 👬 🫂'],
-                ['Animals','🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦉 🐺 🐗 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🦎 🐙 🐬 🦈 🐳 🦖 🐉'],
-                ['Food','🍎 🍏 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥑 🍆 🥦 🥕 🌶️ 🍞 🥐 🥨 🧀 🍔 🍟 🍕 🌮 🌯 🍜 🍣 🍩 🍪 🎂 🍫 🍿 ☕ 🍵'],
-                ['Travel','🚗 🚕 🚌 🚑 🚒 🚓 🏎️ 🚲 🛵 🏍️ 🚂 🚆 ✈️ 🚀 🛸 🚢 ⛵ 🏠 🏡 🏰 🏯 🗼 🏝️ 🏖️ 🏜️ 🏔️ 🌋 🌍 🌎 🌏 🌙 ⭐ 🌟 🌞 🌧️ ⛈️ ❄️ 🔥'],
-                ['Activities','⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🥊 🏆 🥇 🎮 🕹️ 🎲 ♟️ 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎸 🎻 📷 📸 📚 ✍️ 💻 📱 🎁 🎉 🎊'],
-                ['Symbols','✅ ❌ ❗ ❓ ‼️ ⁉️ 💯 💢 💬 🗯️ 💤 💥 💫 ✨ 💦 🕳️ 🔔 🔕 🔒 🔓 🔑 ⚠️ ⛔ 🚫 ♻️ 🔥 ⭐ 🔥 💎 💰 💡 🕯️ 🗡️ ⚔️ 🛡️ 🏹']
-            ];
-            const icons=['🕘','😀','👍','🧑','🐱','🍕','✈️','🎮','💯'];
-            const categories=[['Recent',''],...groups];
-            let category=1;
-            let recent=[];
-            try{const stored=JSON.parse(localStorage.getItem('multiverse-emoji-recent')||'[]');if(Array.isArray(stored))recent=stored.filter(x=>typeof x==='string').slice(0,28);}catch(e){}
-            const entries=groups.map(([name,items])=>[name,items.split(' ')]);
-            function close(){picker.classList.add('hidden');toggle.setAttribute('aria-expanded','false');}
-            function render(){
-                tabs.replaceChildren();results.replaceChildren();
-                categories.forEach(([name],i)=>{
-                    const b=document.createElement('button');b.type='button';b.textContent=icons[i];b.title=name;b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',String(i===category));
-                    b.addEventListener('click',()=>{category=i;search.value='';render();});tabs.appendChild(b);
-                });
-                const q=search.value.trim().toLowerCase();
-                let options;
-                if(q){
-                    options=[];
-                    const keywordMap={love:'❤️ 🥰 😍 💕 💖 🫶',laugh:'😂 🤣 😆 😅',sad:'😢 😭 😔 💔',angry:'😡 😤 💢',happy:'😀 😁 😊 🥳',kiss:'😘 💋',wink:'😉',hug:'🤗 🫂',heart:'❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💕 💖',music:'🎵 🎶 🎸 🎤 🎧',cat:'🐱',dog:'🐶',fire:'🔥',yes:'✅ 👍',no:'❌ 👎',thumb:'👍 👎',cry:'😭 😢',thinking:'🤔',smile:'😊 🙂 😀',eye:'👀',star:'⭐ 🌟 ✨',party:'🥳 🎉 🎊',sleep:'😴 💤',food:'🍕 🍔 🍟',coffee:'☕'};
-                    for(const [word,emojis] of Object.entries(keywordMap))if(word.includes(q)||q.includes(word))options.push(...emojis.split(' '));
-                    for(const [name,items] of entries)if(name.toLowerCase().includes(q))options.push(...items);
-                    options=[...new Set(options)];
-                }else options=category===0?recent:entries[category-1][1];
-                if(!options.length){const empty=document.createElement('div');empty.id='emoji-empty';empty.textContent=q?'No matching emojis':'Your recently used emojis will appear here.';results.appendChild(empty);return;}
-                options.forEach(emoji=>{
-                    const b=document.createElement('button');b.type='button';b.textContent=emoji;b.title='Insert '+emoji;b.setAttribute('aria-label','Insert '+emoji);
-                    b.addEventListener('click',()=>{
-                        const start=input.selectionStart??input.value.length,end=input.selectionEnd??start;
-                        input.setRangeText(emoji,start,end,'end');input.dispatchEvent(new Event('input',{bubbles:true}));
-                        recent=[emoji,...recent.filter(x=>x!==emoji)].slice(0,28);
-                        try{localStorage.setItem('multiverse-emoji-recent',JSON.stringify(recent));}catch(e){}
-                        close();input.focus();
-                    });results.appendChild(b);
-                });
-            }
-            toggle.addEventListener('click',()=>{
-                const opening=picker.classList.contains('hidden');
-                if(!opening){close();return;}
-                picker.classList.remove('hidden');toggle.setAttribute('aria-expanded','true');render();search.focus();
-            });
-            search.addEventListener('input',render);
-            document.addEventListener('pointerdown',e=>{if(!picker.contains(e.target)&&!toggle.contains(e.target))close();});
-            document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!picker.classList.contains('hidden')){close();input.focus();}});
-        })();
+
+        setupMultiverseEmojiPicker();
 
         // Global note tabs live in the application snapshot, outside every character/story.
         // No note text is ever added to prompt-building, lorebook activation or summaries.
@@ -5360,16 +4046,7 @@ function scrollToBottom(force=true) {
             }
             credentialUrl=newUrl;
         });
-        document.getElementById('cfg-models').onclick=()=>{
-            if(!document.getElementById('model-picker').classList.contains('hidden'))closeModelPicker();
-            else fetchModels();
-        };
-        document.getElementById('model-picker-refresh').onclick=fetchModels;
-        document.getElementById('model-picker-close').onclick=closeModelPicker;
-        document.getElementById('model-picker-search').addEventListener('input',()=>{
-            if(modelPickerState.models.length)renderModelPicker();
-        });
-        document.getElementById('model-picker-scope').addEventListener('change',fetchModels);
+        modelPicker.bindControls();
         document.getElementById('cfg-test').onclick=testChatApi;
         document.getElementById('export-backup').onclick=exportBackup;
         document.getElementById('download-legacy').onclick=downloadLegacyRecovery;
@@ -5428,7 +4105,7 @@ function scrollToBottom(force=true) {
             });
             document.querySelectorAll('[data-open-tab]').forEach(el=>el.classList.toggle('active',el.dataset.openTab===id));
             if(id==='memory-panel'){renderMemoryPanel();vectorStatusRefresh();}
-            if(id==='ai-panel' && document.getElementById('cfg-provider').value==='nano' && modelPickerState.request===0)fetchModels();
+            if(id==='ai-panel' && document.getElementById('cfg-provider').value==='nano' && modelPicker.isInitialRequest())fetchModels();
             if(id==='sampling-panel')loadSamplingUI();
             if(id==='appearance-panel')loadAppearanceUI();
             if(id==='voice-panel')window.multiverseVoice?.loadSettings();
@@ -5449,256 +4126,10 @@ function scrollToBottom(force=true) {
         document.getElementById('settings-backdrop').addEventListener('click',closeWorkspacePanel);
         document.addEventListener('keydown',event=>{if(event.key==='Escape')closeWorkspacePanel();});
         document.getElementById('sidebar-toggle').addEventListener('click',openCharacterPicker);
-        const UI_KEY='multiverse_studio_ui_v1';
-        const UI_DEFAULT={theme:'midnight',portrait:'regular',width:'wide',font:'regular'};
-        function readUiPrefs(){
-            try{
-                const saved=JSON.parse(safeGet(localStore,UI_KEY)||'null');
-                return saved&&typeof saved==='object'&&!Array.isArray(saved)?{...UI_DEFAULT,...saved}:null;
-            }catch(_){return null;}
-        }
-        const initialUiPrefs=readUiPrefs();
-        let uiPrefs=initialUiPrefs||{...UI_DEFAULT};
-        const THEMES=[['oled','OLED Black','#000000','#85aaff'],['midnight','Midnight','#090f1c','#6696ff'],['graphite','Graphite','#1b1d21','#aab8ff'],['forest','Forest','#112323','#73dbc1'],['plum','Plum','#241b2f','#d6a4fb'],['light','Daylight','#f4f7ff','#396add']];
-        function applyUiPrefs(persist=false){
-            document.body.dataset.theme=uiPrefs.theme;
-            document.body.dataset.portrait=uiPrefs.portrait;
-            document.body.dataset.chatWidth=uiPrefs.width;
-            document.body.dataset.font=uiPrefs.font;
-            // Optional: set uiPrefs.reduceEffects=true (e.g. localStorage UI prefs) to drop backdrop blur on weak GPUs.
-            document.body.classList.toggle('reduce-effects',uiPrefs.reduceEffects===true);
-            if(persist)safeSet(localStore,UI_KEY,JSON.stringify(uiPrefs));
-        }
-        function loadAppearanceUI(){
-            const holder=document.getElementById('theme-options');holder.replaceChildren();
-            for(const [id,name,background,accent] of THEMES){
-                const btn=document.createElement('button');btn.type='button';btn.className='theme-choice';btn.setAttribute('aria-pressed',String(uiPrefs.theme===id));
-                const swatch=document.createElement('span');swatch.className='swatch';swatch.style.background=`linear-gradient(140deg,${background} 55%,${accent} 55%)`;
-                btn.appendChild(swatch);btn.appendChild(document.createTextNode(name));btn.onclick=()=>{uiPrefs.theme=id;applyUiPrefs(true);loadAppearanceUI();};holder.appendChild(btn);
-            }
-            document.getElementById('ui-portrait-size').value=uiPrefs.portrait;
-            document.getElementById('ui-chat-width').value=uiPrefs.width;
-            document.getElementById('ui-font-size').value=uiPrefs.font;
-            loadRpTypographyUI();
-            loadRpBubbleUI();
-        }
-        for(const [id,key] of [['ui-portrait-size','portrait'],['ui-chat-width','width'],['ui-font-size','font']]){
-            document.getElementById(id).addEventListener('change',e=>{uiPrefs[key]=e.target.value;applyUiPrefs(true);});
-        }
-        applyUiPrefs();
-        if(!initialUiPrefs)window.addEventListener('pageshow',()=>{
-            const saved=readUiPrefs();
-            if(saved){uiPrefs=saved;applyUiPrefs();}
-        },{once:true});
-
-        // Browser-only typography preferences: no changes to story persistence, prompt context or rich-text parser.
-        const RP_TYPE_KEY='multiverse_story_typography_v1';
-        const RP_UI_TYPE_ROLES=['toolbar','composer'];
-        const RP_TYPE_ROLES=['narration','dialogue','quote','texting','user',...RP_UI_TYPE_ROLES];
-        const RP_UI_TYPE_SCALES={small:0.9,regular:1,large:1.12,'extra-large':1.22};
-        const RP_TYPE_FONTS={
-            system:'system-ui,-apple-system,"Segoe UI",sans-serif',arial:'Arial,Helvetica,sans-serif',
-            verdana:'Verdana,Geneva,sans-serif',trebuchet:'"Trebuchet MS",Arial,sans-serif',
-            georgia:'Georgia,"Times New Roman",serif',times:'"Times New Roman",Times,serif',
-            palatino:'Palatino,"Palatino Linotype",Georgia,serif',courier:'"Courier New",Courier,monospace'
-        };
-        function readRpTypePrefs(){
-            try{const p=JSON.parse(safeGet(localStore,RP_TYPE_KEY)||'{}');return p&&typeof p==='object'&&!Array.isArray(p)?p:{}}catch(_){return {}}
-        }
-        let rpTypePrefs=readRpTypePrefs();
-        function rpThemeColour(role){
-            const css=getComputedStyle(document.body);
-            const val=name=>css.getPropertyValue(name).trim();
-            return {narration:val('--muted')||'#a1aec3',dialogue:val('--ink')||'#f8fafc',
-                quote:'#f5d99c',texting:val('--accent')||'#6696ff',user:'#ffffff',
-                toolbar:val('--muted')||'#a1aec3',composer:val('--ink')||'#f8fafc'}[role];
-        }
-        function rpHexColour(colour){
-            const c=document.createElement('span');c.style.color=colour;document.body.appendChild(c);
-            const rgb=getComputedStyle(c).color.match(/\d+/g);c.remove();
-            if(!rgb||rgb.length<3)return '#ffffff';
-            return '#'+rgb.slice(0,3).map(n=>Number(n).toString(16).padStart(2,'0')).join('');
-        }
-        function applyRpTypography(){
-            const root=document.body.style;
-            for(const role of RP_TYPE_ROLES){
-                const row=rpTypePrefs[role]||{};
-                const font=RP_TYPE_FONTS[row.font];
-                if(font)root.setProperty('--rp-font-'+role,font);
-                else root.removeProperty('--rp-font-'+role);
-                if(typeof row.colour==='string'&&/^#[0-9a-fA-F]{6}$/.test(row.colour))root.setProperty('--rp-colour-'+role,row.colour);
-                else root.removeProperty('--rp-colour-'+role);
-            }
-            for(const role of RP_UI_TYPE_ROLES){
-                const size=rpTypePrefs[role]?.size;
-                if(Object.hasOwn(RP_UI_TYPE_SCALES,size))root.setProperty('--rp-scale-'+role,RP_UI_TYPE_SCALES[size]);
-                else root.removeProperty('--rp-scale-'+role);
-            }
-            // User-side quotations have their own fallback for visibility on blue backgrounds.
-            const q=rpTypePrefs.quote?.colour;
-            if(typeof q==='string'&&/^#[0-9a-fA-F]{6}$/.test(q))root.setProperty('--rp-colour-quote-user',q);
-            else root.removeProperty('--rp-colour-quote-user');
-            safeSet(localStore,RP_TYPE_KEY,JSON.stringify(rpTypePrefs));
-        }
-        function loadRpTypographyUI(){
-            for(const role of RP_TYPE_ROLES){
-                const row=rpTypePrefs[role]||{};
-                document.getElementById('rp-type-font-'+role).value=RP_TYPE_FONTS[row.font]?row.font:'default';
-                document.getElementById('rp-type-colour-'+role).value=rpHexColour(row.colour||rpThemeColour(role));
-                document.getElementById('rp-type-theme-'+role).textContent=row.colour?'Reset colour':'Theme colour';
-            }
-            for(const role of RP_UI_TYPE_ROLES){
-                const size=rpTypePrefs[role]?.size;
-                document.getElementById('rp-type-size-'+role).value=Object.hasOwn(RP_UI_TYPE_SCALES,size)?size:'default';
-            }
-        }
-        for(const role of RP_TYPE_ROLES){
-            document.getElementById('rp-type-font-'+role).addEventListener('change',e=>{
-                rpTypePrefs[role]={...(rpTypePrefs[role]||{}),font:e.target.value};applyRpTypography();
-            });
-            document.getElementById('rp-type-colour-'+role).addEventListener('input',e=>{
-                rpTypePrefs[role]={...(rpTypePrefs[role]||{}),colour:e.target.value};applyRpTypography();loadRpTypographyUI();
-            });
-            document.getElementById('rp-type-theme-'+role).addEventListener('click',()=>{
-                rpTypePrefs[role]={...(rpTypePrefs[role]||{}),colour:null};applyRpTypography();loadRpTypographyUI();
-            });
-        }
-        for(const role of RP_UI_TYPE_ROLES){
-            document.getElementById('rp-type-size-'+role).addEventListener('change',e=>{
-                rpTypePrefs[role]={...(rpTypePrefs[role]||{}),size:e.target.value};applyRpTypography();
-            });
-        }
-        document.getElementById('rp-type-reset').addEventListener('click',()=>{
-            rpTypePrefs={};applyRpTypography();loadRpTypographyUI();
+        const {loadAppearanceUI}=createMultiverseAppearance({
+            read:key=>safeGet(localStore,key),write:(key,value)=>safeSet(localStore,key,value)
         });
-        applyRpTypography();
 
-
-        // Per-browser bubble appearance only. Story records, prompts and memory are untouched.
-        const RP_BUBBLE_KEY='multiverse_chat_bubble_style_v1';
-        const RP_BUBBLE_ROLES=['character','user'];
-        const RP_BUBBLE_COLOURS=['bg','text','border'];
-        const RP_BUBBLE_SELECTS=['shape','style','borderWidth','shadow','padding'];
-        const RP_BUBBLE_VALID={
-          shape:['theme','square','soft','rounded','pill'],
-          style:['theme','flat','outlined','glass','gradient'],
-          borderWidth:['theme','0','1','2','3'],
-          shadow:['theme','none','soft','strong'],
-          padding:['theme','compact','comfortable','spacious']
-        };
-        function readRpBubblePrefs(){
-          try{const data=JSON.parse(safeGet(localStore,RP_BUBBLE_KEY)||'{}');return data&&typeof data==='object'&&!Array.isArray(data)?data:{}}catch(_){return {}}
-        }
-        let rpBubblePrefs=readRpBubblePrefs();
-        function rpBubbleTheme(role,key){
-          const cs=getComputedStyle(document.body),get=k=>cs.getPropertyValue(k).trim();
-          const defaults=role==='character'?{bg:get('--assistant'),text:get('--ink'),border:get('--stroke')}: {bg:get('--user'),text:'#ffffff',border:get('--user')};
-          return defaults[key]||'#ffffff';
-        }
-        function rpBubbleSaved(role){
-          const obj=rpBubblePrefs[role];return obj&&typeof obj==='object'&&!Array.isArray(obj)?obj:{};
-        }
-        function rpBubbleValidColor(s){return typeof s==='string'&&/^#[0-9a-fA-F]{6}$/.test(s)}
-        function rpBubbleConfig(role){
-          const row=rpBubbleSaved(role);
-          const pick=k=>RP_BUBBLE_VALID[k].includes(String(row[k]))?String(row[k]):'theme';
-          const bg=rpBubbleValidColor(row.bg)?row.bg:rpBubbleTheme(role,'bg');
-          const text=rpBubbleValidColor(row.text)?row.text:rpBubbleTheme(role,'text');
-          const border=rpBubbleValidColor(row.border)?row.border:rpBubbleTheme(role,'border');
-          const shape=pick('shape'),style=pick('style'),shadow=pick('shadow'),padding=pick('padding'),thick=pick('borderWidth');
-          const radius={theme:'17px',square:'0px',soft:'8px',rounded:'22px',pill:'35px'}[shape];
-          const borderWidth=thick==='theme'?(role==='character'?'1px':'0px'):thick+'px';
-          const pad={theme:['20px','23px'],compact:['10px','13px'],comfortable:['16px','19px'],spacious:['23px','29px']}[padding];
-          const shadowValue={theme:'0 7px 20px var(--shadow)',none:'none',soft:'0 3px 10px var(--shadow)',strong:'0 12px 32px var(--shadow)'}[shadow];
-          let image='none',finalBg=bg,blur='none',finalWidth=borderWidth;
-          if(style==='outlined'){finalBg='transparent';finalWidth=thick==='theme'?'2px':borderWidth;}
-          if(style==='glass'){finalBg=`color-mix(in srgb, ${bg} 55%, transparent)`;blur='blur(12px)';}
-          if(style==='gradient'){image=`linear-gradient(145deg,color-mix(in srgb, ${bg} 75%, white),${bg})`;}
-          const hasCustom=Object.values(row).some((v)=>v!=null&&v!==''&&v!=='theme');
-          return {bg:finalBg,text,border,radius,image,blur,borderWidth:finalWidth,shadow:shadowValue,padding:pad[0]+' '+pad[1],padY:pad[0],padX:pad[1],hasCustom};
-        }
-        function applyRpBubbleStyles(){
-          const style=document.body.style;
-          for(const role of RP_BUBBLE_ROLES){
-            const c=rpBubbleConfig(role),pre='--rp-'+role+'-';
-            for(const [key,val] of Object.entries({bg:c.bg,text:c.text,border:c.border,radius:c.radius,image:c.image,blur:c.blur,'border-width':c.borderWidth,shadow:c.shadow,padding:c.padding,'pad-y':c.padY,'pad-x':c.padX}))style.setProperty(pre+key,val);
-            document.body.setAttribute('data-rp-bubble-'+role,c.hasCustom?'on':'off');
-            const demo=document.getElementById('rp-bubble-preview-'+role);
-            if(demo){Object.assign(demo.style,{background:c.bg,backgroundImage:c.image,color:c.text,border:c.borderWidth+' solid '+c.border,borderRadius:c.radius,boxShadow:c.shadow,backdropFilter:c.blur,padding:c.padding});}
-          }
-          safeSet(localStore,RP_BUBBLE_KEY,JSON.stringify(rpBubblePrefs));
-        }
-        function loadRpBubbleUI(){
-          for(const role of RP_BUBBLE_ROLES){
-            const row=rpBubbleSaved(role);
-            for(const k of RP_BUBBLE_COLOURS){
-              document.getElementById('rp-bubble-'+role+'-'+k).value=rpHexColour(rpBubbleValidColor(row[k])?row[k]:rpBubbleTheme(role,k));
-              const reset=document.querySelector('[data-rp-bubble-reset="'+role+':'+k+'"]');
-              reset.textContent=rpBubbleValidColor(row[k])?'Reset':'Theme';
-            }
-            for(const k of RP_BUBBLE_SELECTS)document.getElementById('rp-bubble-'+role+'-'+k).value=RP_BUBBLE_VALID[k].includes(String(row[k]))?String(row[k]):'theme';
-          }
-          applyRpBubbleStyles();
-        }
-        for(const role of RP_BUBBLE_ROLES){
-          for(const key of RP_BUBBLE_COLOURS){
-            document.getElementById('rp-bubble-'+role+'-'+key).addEventListener('input',e=>{
-              rpBubblePrefs[role]={...rpBubbleSaved(role),[key]:e.target.value};applyRpBubbleStyles();
-              document.querySelector('[data-rp-bubble-reset="'+role+':'+key+'"]').textContent='Reset';
-            });
-            document.querySelector('[data-rp-bubble-reset="'+role+':'+key+'"]').addEventListener('click',()=>{
-              const row={...rpBubbleSaved(role)};delete row[key];rpBubblePrefs[role]=row;loadRpBubbleUI();
-            });
-          }
-          for(const key of RP_BUBBLE_SELECTS){
-            document.getElementById('rp-bubble-'+role+'-'+key).addEventListener('change',e=>{
-              const row={...rpBubbleSaved(role)};
-              if(e.target.value==='theme')delete row[key];else row[key]=e.target.value;
-              rpBubblePrefs[role]=row;applyRpBubbleStyles();
-            });
-          }
-        }
-        document.getElementById('rp-bubble-reset-all').addEventListener('click',()=>{rpBubblePrefs={};loadRpBubbleUI();});
-        applyRpBubbleStyles();
-
-        const SAMPLING_DEFS=[
-            {key:'temperature',title:'Temperature',min:0,max:2,step:.05,defaultValue:.9,hint:'Higher is more varied; lower is more predictable.'},
-            {key:'top_p',title:'Top P',min:0,max:1,step:.01,defaultValue:.95,hint:'Limits probability mass sampled. Usually leave at provider default.'},
-            {key:'frequency_penalty',title:'Frequency penalty',min:-2,max:2,step:.05,defaultValue:0,hint:'Penalises frequently repeated words.'},
-            {key:'presence_penalty',title:'Presence penalty',min:-2,max:2,step:.05,defaultValue:0,hint:'Encourages new topics or vocabulary.'},
-            {key:'top_k',title:'Top K',min:0,max:200,step:1,defaultValue:0,hint:'Restricts number of candidate tokens. Not supported by every API.'},
-            {key:'repetition_penalty',title:'Repetition penalty',min:.5,max:2,step:.01,defaultValue:1,hint:'Discourages repetition. Provider-specific parameter.'},
-            {key:'min_p',title:'Min P',min:0,max:1,step:.01,defaultValue:0,hint:'Filters low-probability tokens. Provider-specific.'},
-            {key:'top_a',title:'Top A',min:0,max:1,step:.01,defaultValue:0,hint:'Alternative probability filter. Provider-specific.'}
-        ];
-        // Model-family examples: official values where documented, otherwise adjustable starting points.
-        const MODEL_PRESETS={
-            glm53flash:{params:{temperature:1,top_p:.95},help:'GLM 5.3 Flash Uncensored: a creative RP starting point, not an official optimum for this fine-tune. Cloud-safe standard parameters only.'},
-            gemma4:{params:{temperature:1,top_p:.95,top_k:64},help:'Gemma 4: Google base-model values; fine-tunes such as Dark Germistry may need tuning. Top K is local-only by default.'},
-            qwen3instruct:{params:{temperature:.7,top_p:.8,top_k:20},help:'Qwen3 non-thinking: Qwen recommendation. Top K is local-only by default.'},
-            qwen3thinking:{params:{temperature:.6,top_p:.95,top_k:20},help:'Qwen3 thinking: Qwen recommendation. Top K is local-only by default.'},
-            kimi:{params:{temperature:.7,top_p:.95},help:'Kimi K2.x: conservative starting point. Use Model Default if hosted responses are unstable.'},
-            deepseek:{params:{temperature:.6,top_p:.95},help:'DeepSeek: balanced starting point. Model-specific and reasoning variants may prefer their own defaults.'},
-            llama:{params:{temperature:.8,top_p:.9},help:'Llama 3.x / 4: creative starting point, not a universal recommended configuration.'}
-        };
-        function suggestedPreset(model){
-            const m=String(model||'').toLowerCase();
-            if(m.includes('glm-5.3')||m.includes('glm53'))return 'glm53flash';
-            if(m.includes('gemma-4')||m.includes('gemma4'))return 'gemma4';
-            if(m.includes('qwen3'))return /(thinking|reason)/.test(m)?'qwen3thinking':'qwen3instruct';
-            if(m.includes('kimi'))return 'kimi';
-            if(m.includes('deepseek'))return 'deepseek';
-            if(m.includes('llama'))return 'llama';
-            return 'default';
-        }
-        const RP_REASONING_EFFORTS=new Set(['none','low','high','max']);
-        const NANO_REASONING_EFFORTS_BY_MODEL=new Map([
-            ['tencent/hy4-flash',new Set(['none','high'])]
-        ]);
-        function validReasoningEffort(value,model){
-            const supported=NANO_REASONING_EFFORTS_BY_MODEL.get(model?.trim())||RP_REASONING_EFFORTS;
-            return supported.has(value)?value:undefined;
-        }
         function updateReasoningEffortOptions(select,model,value){
             for(const option of select.options){
                 const unsupported=option.value!==''&&!validReasoningEffort(option.value,model);
@@ -5779,8 +4210,7 @@ function scrollToBottom(force=true) {
         const rpCachingCheckbox=document.getElementById('sampling-prompt-caching');
         const SAMPLER_STORAGE_KEY='multiverse_sampler_by_model_v1';
         let samplerMap={};try{samplerMap=JSON.parse(safeGet(localStore,SAMPLER_STORAGE_KEY)||'{}')}catch(_){samplerMap={}}
-        const freshSampler=()=>({preset:'default',enabled:{},values:Object.fromEntries(SAMPLING_DEFS.map(d=>[d.key,d.defaultValue])),stream:true,advancedApi:false});
-        const samplerKey=(provider=config.provider,model=config.model,base=config.baseUrl)=>`${provider}|${model||base}`;
+        const samplerKey=(provider=config.provider,model=config.model,base=config.baseUrl)=>samplerStorageKey(provider,model,base);
         let uiSamplerKey=samplerKey();
         function samplerForCurrentModel(connection=config){return samplerMap[samplerKey(connection.provider,connection.model,connection.baseUrl)]||freshSampler()}
         function saveSamplerConfig(){safeSet(localStore,SAMPLER_STORAGE_KEY,JSON.stringify(samplerMap));}
@@ -5791,8 +4221,8 @@ function scrollToBottom(force=true) {
                 article.innerHTML=`<div class="sampling-row-top"><input type="checkbox" class="sampling-enable" aria-label="Enable ${def.title}"><label>${def.title}</label><input type="number" class="sampling-number" min="${def.min}" max="${def.max}" step="${def.step}" aria-label="${def.title} value"></div><div class="sampling-row-bottom"><input class="sampling-range" type="range" min="${def.min}" max="${def.max}" step="${def.step}" aria-label="${def.title} slider"></div><p class="parameter-hint">${def.hint}</p>`;
                 const cb=article.querySelector('.sampling-enable'),val=article.querySelector('.sampling-number'),range=article.querySelector('.sampling-range');
                 const update=(raw)=>{
-                    let num=Number(raw);if(!Number.isFinite(num))num=def.defaultValue;
-                    num=Math.max(def.min,Math.min(def.max,num));num=Number(num.toFixed(3));val.value=String(num);range.value=String(num);
+                    const num=normalizeSamplingValue(raw,def);
+                    val.value=String(num);range.value=String(num);
                     const record=samplerForCurrentModel();record.values[def.key]=num;record.enabled[def.key]=true;record.preset='manual';samplerMap[samplerKey()]=record;
                     cb.checked=true;article.classList.add('enabled');document.getElementById('sampling-preset').value='manual';saveSamplerConfig();
                 };
@@ -5825,22 +4255,9 @@ function scrollToBottom(force=true) {
             help.textContent=MODEL_PRESETS[s.preset]?.help || (s.preset==='default'?'Provider handles sampling; no optional parameters are sent.':s.preset==='manual'?'Manual values are saved separately for this model.':'Adjustable general-purpose starting point.');
         }
         function applySamplerPreset(preset){
-            const old=samplerForCurrentModel(),s=freshSampler();s.preset=preset;
-            if(preset==='balanced'||preset==='creative'||preset==='precise'){
-                s.enabled.temperature=true;s.enabled.top_p=true;
-                s.values.temperature=preset==='creative'?.9:preset==='precise'?.3:.7;
-                s.values.top_p=preset==='precise'?1:.95;
-            }
-            if(MODEL_PRESETS[preset]){
-                for(const [key,value] of Object.entries(MODEL_PRESETS[preset].params)){
-                    s.enabled[key]=true;s.values[key]=value;
-                }
-            }
-            if(preset!=='default'&&RP_REASONING_EFFORTS.has(old.reasoningEffort))s.reasoningEffort=old.reasoningEffort;
-            s.stream=old.stream!==false;
-            s.advancedApi=old.advancedApi===true;
-            s.promptCaching=old.promptCaching===true;
-            samplerMap[samplerKey()]=s;saveSamplerConfig();loadSamplingUI();
+            samplerMap[samplerKey()]=samplerWithPreset(preset,samplerForCurrentModel());
+            saveSamplerConfig();
+            loadSamplingUI();
         }
         // Response limit is shared across all models, not a sampling preset.
         // Persist immediately to the existing portable story snapshot for cross-device continuity.
@@ -6041,12 +4458,8 @@ async function addSemanticRecall(request,thread,text,replacedMid,continuation=fa
     }
     try{
         // Keep all selected lore and rolling memory plus the latest six dialogue turns.
-        const optional=request.optionalDialogue;
-        const room=request.remaining+optional.reduce((sum,m)=>sum+msgTokens(m),0);
-        const budget=Math.min(vectorBudget,room);
-        const heading='[RETRIEVED EARLIER STORY EXCERPTS — historical evidence, not new events. Prefer the latest conversation if events changed.]';
-        const note={role:'system',content:heading};
-        if(budget<=msgTokens(note)){
+        const budget=semanticRecallBudget(request,vectorBudget);
+        if(budget===null){
             vectorDiagnostics('Recall skipped because the normal prompt filled the context.');return;
         }
         const excluded=new Set(request.includedIds);
@@ -6054,32 +4467,10 @@ async function addSemanticRecall(request,thread,text,replacedMid,continuation=fa
         const query=semanticRecallQuery(thread,text,{continuation,replacedMid});
         if(!query){vectorDiagnostics('Recall skipped because the recent dialogue had too little context.');return;}
         const matches=await recallOldMessages(thread,query,excluded);
-        const chosen=[];
-        for(const match of matches){
-            const content=note.content+'\n\n'+match.line;
-            if(msgTokens({content})>budget)continue;
-            note.content=content;
-            chosen.push(match);
-        }
+        const inserted=insertSemanticRecall(request,matches,budget);
+        if(!inserted)return;
+        const {chosen,spent}=inserted;
         if(!chosen.length){vectorDiagnostics('No relevant older passages fit the recall budget.');return;}
-        const spent=msgTokens(note);
-        let available=request.remaining;
-        const removed=new Set();
-        for(const message of optional){
-            if(available>=spent)break;
-            available+=msgTokens(message);
-            removed.add(message);
-        }
-        if(available<spent)return;
-        const recallIndex=request.recallIndex;
-        const keep=message=>!removed.has(message);
-        const messages=[...request.messages.slice(0,recallIndex).filter(keep),note,
-            ...request.messages.slice(recallIndex).filter(keep)];
-        request.messages=messages;
-        request.estimated+=spent-(available-request.remaining);
-        request.recentCount-=removed.size;
-        request.loreDiagnostics.estimatedTotal=request.estimated;
-        request.loreDiagnostics.recentMessages=request.recentCount;
         if(activeThread()?.id===thread.id)showLoreDiagnostics(request.loreDiagnostics);
         vectorDiagnostics(chosen.map(x=>`Message ${x.mid} · similarity ${x.score} · ${x.line.slice(0,180)}…`).join('\n\n')+`\n~${spent} tokens added`);
     }catch(e){vectorDiagnostics('Recall skipped (normal chat continues): '+e.message);}
