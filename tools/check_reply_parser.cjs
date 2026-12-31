@@ -8,7 +8,7 @@ const windows = resolve(__dirname, '../windows/Multiverse RP/app/static/reply-pa
 const parserPath = resolve(linux, 'reply-parser.js');
 const source = readFileSync(parserPath);
 const clock = readFileSync(resolve(linux, 'scene-clock.js'), 'utf8');
-const parser = runInNewContext(`${clock}\n${source}\nMULTIVERSE_REPLY_PARSER`, {}, {filename: parserPath});
+const parser = runInNewContext(`${clock}\n${source}\nMULTIVERSE_REPLY_PARSER`, {TextDecoder}, {filename: parserPath});
 
 function check(reply, text, reasoning = '', streaming = false) {
     const parsed = parser.splitStoryReply(reply, streaming);
@@ -46,6 +46,55 @@ const blocks = [{type: 'thinking', thinking: 'Typed notes.'}, {type: 'text', tex
 assert.equal(parser.completionReasoning({content: blocks}), 'Typed notes.');
 assert.equal(parser.completionContent(blocks), literal);
 
-if (process.argv.includes('--sync')) copyFileSync(parserPath, windows);
-assert.ok(source.equals(readFileSync(windows)), 'Reply parser copies differ. Run this check with --sync.');
-console.log('Reply parser checks passed and the Linux and Windows copies match.');
+const header = '*[🕰️ 11:04 PM | 🗓️ Day 1 | 📍 Diner | —]*\n\n';
+for (const quote of ['"</think>"', '“</think>”', "'</think>'", "'literal </think> tag'", '`</think>`', '»example« ```xml\n</think>\n```']) {
+    const notes = 'Example ' + quote + ' more notes.';
+    const hidden = '<think>' + notes + '</think>';
+    for (let i=0; i<=hidden.length; i++) {
+        assert.equal(parser.splitStoryReply(hidden.slice(0,i),true).text, '', 'Partial leak at '+hidden.slice(0,i));
+    }
+    check(hidden + 'Mari waves.', 'Mari waves.', notes);
+}
+check(`<think>She is 5'8" tall.</think>Mari waves.`, 'Mari waves.', `She is 5'8" tall.`);
+for (const note of ['We need to respond in first person as Mari.', 'Analysis: I need to respond.',
+    'We need to write a reply to the user.', 'We need to respond in third-person POV.'])check(note,'',note);
+for (const story of ['The player is on the field. I need to respond as quickly as I can.', '*The player is on the field. I need to respond.*', '*We need to continue down this road.*',
+    'The player has the ball. I have to stay close.', 'Let me think. I need to write Mum a letter.']) {
+    for (const reply of [story, header + story]) {
+        check(reply, reply);
+        assert.equal(parser.storyMessageText({role:'assistant',text:reply}), reply);
+    }
+}
+const plan = 'The user is asking a question. I need to respond as Mari.';
+check(plan, '', plan);
+check(plan+'\n'+header+'Mari waves.', header+'Mari waves.', plan);
+check('We need to write the next assistant response.', '', 'We need to write the next assistant response.');
+
+async function transportChecks() {
+    async function read(body) {
+        const bytes = new TextEncoder().encode(body);
+        const stream = new ReadableStream({start(c) {
+            for (const byte of bytes) c.enqueue(Uint8Array.of(byte));
+            c.close();
+        }});
+        const packets = [];
+        const complete = await parser.readReplyStream(stream, packet=>packets.push(packet));
+        assert.equal(stream.locked,false);
+        return {complete, packets:JSON.parse(JSON.stringify(packets))};
+    }
+    const packet = {choices:[{message:{content:'Voilà 🌊', reasoning_content:'Notes.'}}],usage:{completion_tokens:5}};
+    for (const json of [JSON.stringify(packet),' \n'+JSON.stringify(packet,null,2)+'\n']) {
+        assert.deepEqual(await read(json),{complete:true,packets:[packet]});
+    }
+    const event = 'data: '+JSON.stringify(packet);
+    assert.deepEqual(await read(': heartbeat\r\n\r\n'+event+'\r\n\r\ndata: [DONE]'),{complete:true,packets:[packet]});
+    assert.deepEqual(await read(event),{complete:false,packets:[packet]});
+    await assert.rejects(read('{"choices":['),/JSON/i);
+    await assert.rejects(read('data: {bad}\n\ndata: [DONE]'),/JSON/i);
+    await assert.rejects(read('{"error":{"message":"provider busy"}}'),/provider busy/);
+}
+transportChecks().then(()=>{
+    if (process.argv.includes('--sync')) copyFileSync(parserPath, windows);
+    assert.ok(source.equals(readFileSync(windows)), 'Reply parser copies differ. Run this check with --sync.');
+    console.log('Reply parser and transport checks passed and the Linux and Windows copies match.');
+}).catch(error=>{console.error(error);process.exitCode=1;});

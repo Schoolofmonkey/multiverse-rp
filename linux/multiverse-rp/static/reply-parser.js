@@ -2,8 +2,9 @@
 const MULTIVERSE_REPLY_PARSER = (() => {
     const {SCENE_PROMPT_START, sceneNarration, takeSceneHeader} = MULTIVERSE_SCENE_CLOCK;
 
-    // Recognize dialogue and code spans, including a quote or code span still being streamed.
-    const REPLY_LITERALS = /(?<!`)(`+)(?!`)[\s\S]*?(?:(?<!`)\1(?!`)|$)|"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|“[^”]*(?:”|$)|‘[^’\r\n]*(?:’|$)|(?<![\p{L}\p{N}])'(?:\\.|[^'\\\r\n])*'/gu;
+    // Match incomplete quotes and code while streaming. A double quote after a
+    // number (e.g. a height in inches) should not start a new quoted span.
+    const REPLY_LITERALS = /(?<!`)(`+)(?!`)[\s\S]*?(?:(?<!`)\1(?!`)|$)|(?<!\d)"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|“[^”]*(?:”|$)|‘[^’\r\n]*(?:’|$)|(?<![\p{L}\p{N}])'(?:\\.|[^'\\\r\n])*(?:'|\\?$)/gu;
 
     function maskLiteralTags(text) {
         // Keep offsets aligned with the original reply when looking for actual control tags.
@@ -17,6 +18,53 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         if(!Array.isArray(content))return '';
         return content.filter(part=>typeof part==='string'||['text','output_text'].includes(part?.type))
             .map(part=>typeof part==='string'?part:(part.text||'')).join('');
+    }
+
+    // Some providers ignore stream:true or set the wrong Content-Type. Decide from
+    // the first non-whitespace character and consume the response exactly once.
+    async function readReplyStream(stream,onPacket){
+        const reader=stream.getReader(), decoder=new TextDecoder();
+        let buffer='', format='', doneMarker=false;
+        function packet(payload){
+            let value;
+            try{value=JSON.parse(payload);}
+            catch{throw Error('Invalid JSON in the model reply');}
+            if(value?.error)throw Error(JSON.stringify(value.error));
+            onPacket(value);
+        }
+        function line(text){
+            if(!text.startsWith('data:'))return;
+            const payload=text.slice(5).trim();
+            if(payload==='[DONE]')doneMarker=true;
+            else if(payload)packet(payload);
+        }
+        try{
+            while(true){
+                const {done,value}=await reader.read();
+                buffer+=decoder.decode(value,{stream:!done});
+                if(!format){
+                    buffer=buffer.trimStart();
+                    if(buffer)format=buffer.startsWith('{')?'json':'sse';
+                }
+                if(format==='sse'){
+                    let boundary;
+                    while((boundary=buffer.indexOf('\n'))>=0){
+                        line(buffer.slice(0,boundary));
+                        buffer=buffer.slice(boundary+1);
+                    }
+                }
+                if(done)break;
+            }
+            if(format==='json'){
+                packet(buffer);
+                return true;
+            }
+            if(buffer.trim())line(buffer.trim());
+            return doneMarker;
+        }catch(error){
+            reader.cancel().catch(()=>{});
+            throw error;
+        }finally{reader.releaseLock();}
     }
 
     // A provider can keep generating after the assistant's end token.
@@ -85,7 +133,8 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         for(let tag; (tag=tagText.match(/<(think|thinking|reasoning|analysis)\b[^>]*>/i));){
             visible+=body.slice(0,tag.index);
             body=body.slice(tag.index+tag[0].length);
-            const end=new RegExp('</'+tag[1]+'\\s*>','i').exec(body);
+            // A quoted closing tag in the notes is an example, not the boundary.
+            const end=new RegExp('</'+tag[1]+'\\s*>','i').exec(maskLiteralTags(body));
             if(!end){
                 // Wait for the close even if the model quotes a scene in its notes.
                 // At end of input a complete scene can rescue a missing closing tag.
@@ -110,12 +159,18 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         const planningStart=/^\*{0,3}(?:(?:okay|ok|alright|all right|so)[,.\s]+){0,2}(?:let(?:'|’)s (?:see|think|break)|let me think|the (?:user|player)\b|we need to (?:respond|continue|write)|my task is|(?:thinking|analysis|reasoning):)/i;
         const playerBrief=/\bthe (?:user|player)\b/i;
         const modelDirection=/\b(?:my task is to|(?:my|the) response should|(?:I|we) (?:need|have) to (?:respond|write|reply|continue|stay in character|avoid making decisions for)|(?:I|we) should (?:respond|write|reply|continue) (?:as|in character|the next))\b/i;
+        const writingCue=/\b(?:stay in character|avoid making decisions for (?:the )?(?:user|player)|(?:assistant|model|roleplay|next) (?:reply|response|message|turn)|(?:my|the) response should|system prompt)\b/i;
+        const writingMode=/\b(?:respond|reply|write|continue) (?:as (?!\w+ as\b)|in (?:character|(?:the )?(?:first|second|third)[ -]person)|(?:a |the )?(?:reply|response|message) to the (?:user|player)\b)/i;
         function isPlanning(text,hasBoundary=false){
             const narration=sceneNarration(text);
             if(!modelDirection.test(narration))return false;
             if(hasBoundary&&playerBrief.test(narration))return true;
-            return planningStart.test(narration)&&(!playerBrief.test(narration)||
-                /\bthe (?:user|player) (?:is|has|wants|asked)\b/i.test(narration));
+            if(!planningStart.test(narration))return false;
+            if(hasBoundary)return true;
+            // A standalone "I need to respond" or "we need to continue" can
+            // be ordinary narration. Look for concrete evidence of drafting.
+            return /^\*{0,3}(?:thinking|analysis|reasoning):/i.test(narration)||
+                writingCue.test(narration)||writingMode.test(narration);
         }
         // Require a second valid header before moving a metadata recap into Thinking.
         const recapClock=/^\*{0,3}(?:it['’]s|it is|the (?:current )?time is)\s+\d{1,2}:\d{2}\b/i;
@@ -171,5 +226,5 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         return '';
     }
 
-    return {cleanReplyEnd, completionContent, completionReasoning, splitStoryReply, storyMessageText};
+    return {cleanReplyEnd, completionContent, completionReasoning, readReplyStream, splitStoryReply, storyMessageText};
 })();

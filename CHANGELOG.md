@@ -1,3 +1,19 @@
+# Multiverse RP v64.7
+
+## Frontend maintenance and reply handling
+
+- Moved 18 features into shared modules for Windows and Linux. These cover memory checkpoints and remembered facts, semantic recall, gallery and scene media, character management, story navigation and settings, player drafts, and chat rendering and editing.
+- Updated reply handling for providers that send a JSON response when streaming is enabled. Quoted thinking tags and ordinary narration such as “I need to respond” are handled separately from model reasoning.
+- Verified streaming, regeneration, editing, scene clocks and legacy story exports. The browser checks used synthetic stories and mocked model replies.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the full frontend. Update `index.html` and the entire `static` directory together using the install guide in the ZIP.
+- **Windows Portable** includes the updated frontend and local server. Close the old server, extract the new ZIP into a fresh folder and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. Update the server and reload the app to get the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.6
 
 ## Frontend maintenance
