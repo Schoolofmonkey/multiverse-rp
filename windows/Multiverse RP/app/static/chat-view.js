@@ -4,7 +4,7 @@ function createMultiverseChatView({
     splitStoryReply, cleanReplyEnd, storyMessageText, applyRichText, copyMessage, zoomAvatar,
     prepareSceneHistory, sceneMessageText, combineReasoning,
     renderCastReply, castPartsText, storyCast, readCastParts, storyMediaRender, storyMediaClearObjectURLs,
-    regenerateLast, deleteMessage, renderMemoryPanel, refreshPeople=()=>{},
+    regenerateLast, changeReplyVersion, deleteMessage, renderMemoryPanel, refreshPeople=()=>{},
     isGenerating, saveState, displaySceneClock, takeSceneHeader, expressionApplyToImage, greetingInsertCard,
     rememberableMessage, configureRememberButton, flagRememberedFacts, invalidateRollingMemory,
     refreshRememberButton, onRememberMessage
@@ -95,8 +95,7 @@ function createMultiverseChatView({
             voiceBtn.setAttribute('aria-label','Read this reply aloud');
             window.multiverseVoice?.updateReplyButton(voiceBtn);
             actions.appendChild(voiceBtn);
-            const regBtn = document.createElement('button'); regBtn.className = "text-[10px] text-slate-500 hover:text-blue-400 transition"; regBtn.innerText = "Regenerate"; regBtn.dataset.action = 'regenerate';
-            actions.appendChild(regBtn);
+            actions.appendChild(renderReplyVersions(m));
             const editBtn=document.createElement('button');
             editBtn.type='button';
             editBtn.className='text-[10px] text-slate-500 hover:text-blue-400 transition';
@@ -121,6 +120,29 @@ function createMultiverseChatView({
         group.append(bubbleContainer);
         win.appendChild(group);
         return group;
+    }
+
+    function renderReplyVersions(message){
+        const {selected,alternatives}=MULTIVERSE_REPLY_VERSIONS.read(message);
+        const total=alternatives.length+1;
+        const controls=homeMake('span','reply-version-controls');
+        const button=(action,text,label)=>{
+            const element=homeMake('button','text-[10px] text-slate-500 hover:text-blue-400 transition');
+            element.type='button';
+            element.dataset.action=action;
+            element.dataset.messageId=message.mid;
+            element.textContent=text;
+            element.setAttribute('aria-label',label);
+            return element;
+        };
+        const previous=button('reply-version-prev','‹','Previous reply version');
+        previous.disabled=selected===0;
+        const count=homeMake('span','reply-version-count');
+        count.textContent=`${selected+1} / ${total}`;
+        count.setAttribute('aria-live','polite');
+        const next=button('reply-version-next','›',selected+1===total?'Generate another reply version':'Next reply version');
+        controls.append(button('regenerate','Regenerate','Regenerate and keep previous versions'),previous,count,next);
+        return controls;
     }
     // Index of a rendered entry = its position among #chat-window's message children. Computed at click
     // time, so it is always current even after earlier messages were deleted.
@@ -253,7 +275,15 @@ function createMultiverseChatView({
             if(!target || !win.contains(target)) return;
             const action = target.dataset.action;
             if(action === 'zoom') { zoomAvatar(target.src); return; }
-            if(action === 'regenerate') { regenerateLast(); return; }
+            if(action === 'regenerate') { regenerateLast(target.dataset.messageId); return; }
+            if(action === 'reply-version-prev'||action === 'reply-version-next'){
+                if(changeReplyVersion(target.dataset.messageId,action==='reply-version-prev'?-1:1)&&!target.isConnected){
+                    const group=win.querySelector(`.msg-group[data-message-id="${CSS.escape(target.dataset.messageId)}"]`);
+                    const selector=`[data-action="${action}"]:not(:disabled)`;
+                    (group?.querySelector(selector)||group?.querySelector('[data-action="reply-version-next"]'))?.focus({preventScroll:true});
+                }
+                return;
+            }
             if(action === 'edit-reply') { openReplyEditor(target); return; }
             if(action === 'copy-message') {
                 const message = activeThread()?.history[chatEntryIndex(win, target)];

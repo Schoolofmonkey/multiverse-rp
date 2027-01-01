@@ -5,6 +5,11 @@
         #chat-window::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
         .msg-actions { opacity: 0; transition: opacity 0.2s; }
         .msg-group:hover .msg-actions { opacity: 1; }
+        .reply-version-controls { display: inline-flex; align-items: center; gap: 6px; }
+        .msg-group:has(~ .msg-group) .reply-version-controls { display: none; }
+        .reply-version-controls button[data-action^="reply-version-"] { min-width: 30px; min-height: 28px; font-size: 16px; }
+        .reply-version-controls button:disabled { opacity: .4; cursor: default; }
+        .reply-version-count { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
         /* Avatar Zoom Animation */
         #avatar-overlay { display: none; position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0.9); align-items: center; justify-content: center; cursor: pointer; }
         #avatar-overlay img { max-width: 90%; max-height: 90%; object-fit: contain; box-shadow: 0 0 50px rgba(0,0,0,1); border-radius: 1rem; }

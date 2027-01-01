@@ -40,6 +40,10 @@ function createMultiverseStoryFiles({
             if(parts.length)message.castParts=parts;
             if(message.role==='assistant'&&m.continuation===true)message.continuation=true;
             if(message.role==='assistant'&&typeof m.reasoning==='string'&&m.reasoning.trim())message.reasoning=m.reasoning;
+            if(message.role==='assistant'&&m.replyVersions){
+                const versions=MULTIVERSE_REPLY_VERSIONS.importVersions(m,mapping,importedCastParts);
+                if(versions)message.replyVersions=versions;
+            }
             if(rememberableMessage(m))sourceToNewMessage.set(m.mid,message);
             return message;
         }).filter(m=>m.role==='media'||m.text);

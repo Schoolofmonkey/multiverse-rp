@@ -1,3 +1,20 @@
+# Multiverse RP v64.11
+
+## Saved reply versions
+
+- **Regenerate** adds a new version of the latest reply and saves the previous one.
+- Use **‹** and **›** to switch between saved versions without calling the model. Press **›** on the newest version to generate another.
+- The selected version is used for the next prompt, story memory, and the People panel. Each version keeps its own Thinking and cast dialogue where available.
+- Versions are stored with the story and included in story exports. Failed regenerations leave the saved versions available.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the frontend and backend. Update the web files together and follow the included install guide.
+- **Windows Portable** includes the frontend and local server. Close the old server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. Update the server and reload the desktop app to use the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.10
 
 - **Character Creator** keeps the narration point of view from the opening when drafting other fields. Dialogue-only openings fall back to examples, and long openings leave room for those examples.

@@ -147,8 +147,10 @@ function renderCastReply(host,message){
 function castStoryReferences(thread){
     const known=new Map(storyCast(thread).map(card=>[card.id,card.name]));
     for(const message of thread.history){
-        for(const part of Array.isArray(message.castParts)?message.castParts:[]){
-            if(typeof part.charId==='string'&&part.name&&!known.has(part.charId))known.set(part.charId,part.name);
+        for(const reply of [message,...MULTIVERSE_REPLY_VERSIONS.read(message).alternatives]){
+            for(const part of Array.isArray(reply.castParts)?reply.castParts:[]){
+                if(typeof part.charId==='string'&&part.name&&!known.has(part.charId))known.set(part.charId,part.name);
+            }
         }
     }
     return [...known].map(([id,name])=>({id,name}));

@@ -149,6 +149,7 @@ class PortableHandler(BaseGallery):
             '/static/portrait-cropper.js': ('portrait-cropper.js', 'text/javascript; charset=utf-8'),
             '/static/sampling-rules.js': ('sampling-rules.js', 'text/javascript; charset=utf-8'),
             '/static/story-files.js': ('story-files.js', 'text/javascript; charset=utf-8'),
+            '/static/reply-versions.js': ('reply-versions.js', 'text/javascript; charset=utf-8'),
             '/static/memory-checkpoints.js': ('memory-checkpoints.js', 'text/javascript; charset=utf-8'),
             '/static/remembered-facts.js': ('remembered-facts.js', 'text/javascript; charset=utf-8'),
             '/static/semantic-recall.js': ('semantic-recall.js', 'text/javascript; charset=utf-8'),

@@ -1406,7 +1406,7 @@ function scrollToBottom(force=true) {
             prepareSceneHistory:MULTIVERSE_SCENE_CLOCK.prepareSceneHistory,
             sceneMessageText:MULTIVERSE_SCENE_CLOCK.sceneMessageText, combineReasoning:MULTIVERSE_REPLY_PARSER.combineReasoning,
             renderCastReply, castPartsText, storyCast, readCastParts, storyMediaRender, storyMediaClearObjectURLs,
-            regenerateLast, deleteMessage, renderMemoryPanel,
+            regenerateLast, changeReplyVersion, deleteMessage, renderMemoryPanel,
             isGenerating:()=>!!generatingThread, saveState:()=>saveState(),
             displaySceneClock:text=>displaySceneClock(text), takeSceneHeader:text=>takeSceneHeader(text),
             expressionApplyToImage:(...args)=>expressionApplyToImage(...args),
@@ -1438,12 +1438,42 @@ function scrollToBottom(force=true) {
             await saveState();displayChat();renderMemoryPanel();
         }
 
-        async function regenerateLast() {
+        async function regenerateLast(mid) {
             const thread=activeThread();
             const reply=thread?.history.at(-1);
-            if(generatingThread||reply?.role!=='assistant')return;
+            if(generatingThread||reply?.role!=='assistant'||(mid!==undefined&&reply.mid!==mid))return;
             const userText=thread.history.findLast(message=>message.role==='user')?.text||'';
             await runStream(thread,userText,{reply,regenerate:true});
+        }
+
+        function invalidateChangedReply(thread,reply,previousText){
+            if(reply.text!==previousText)flagRememberedFacts(thread,[reply]);
+            storyPeople.invalidate(thread,[reply]);
+            invalidateRollingMemory(thread,reply.mid);
+        }
+
+        function changeReplyVersion(mid,step){
+            const thread=activeThread();
+            const reply=thread?.history.at(-1);
+            if(generatingThread||reply?.role!=='assistant'||reply.mid!==mid)return false;
+            const {selected,alternatives}=MULTIVERSE_REPLY_VERSIONS.read(reply);
+            const index=selected+step;
+            if(index===alternatives.length+1&&step===1){
+                regenerateLast(mid);
+                return false;
+            }
+            const previousText=reply.text;
+            if(!MULTIVERSE_REPLY_VERSIONS.select(reply,index))return false;
+            thread.updatedAt=new Date().toISOString();
+            invalidateChangedReply(thread,reply,previousText);
+            MULTIVERSE_SCENE_CLOCK.prepareSceneHistory(thread.history);
+            saveState();
+            finalizeStreamedMessage(thread,reply);
+            storyPeople.refresh();
+            renderPinnedFactsEditor();
+            renderMemoryPanel();
+            renderThreads();
+            return true;
         }
 
         const {
@@ -2409,19 +2439,11 @@ function scrollToBottom(force=true) {
                 if(streamError)console.warn('Reply stream interrupted:',streamError);
                 if(!state.threads.includes(thread))return;
                 if(reply){
-                    reply.text=result.text;
-                    if(reasoning)reply.reasoning=reasoning;
-                    else delete reply.reasoning;
-                    delete reply.reasoningUnavailable;
-                    if(result.parts?.length)reply.castParts=result.parts;
-                    else delete reply.castParts;
-                    delete reply.simState;
+                    MULTIVERSE_REPLY_VERSIONS.add(reply,{
+                        text:result.text,reasoning:reasoning||undefined,castParts:result.parts?.length?result.parts:undefined
+                    });
                     thread.updatedAt=replyActivityAt;
-                    if(reply.text!==originalText){
-                        flagRememberedFacts(thread,[reply]);
-                        storyPeople.invalidate(thread,[reply]);
-                    }
-                    invalidateRollingMemory(thread,reply.mid);
+                    invalidateChangedReply(thread,reply,originalText);
                 }else{
                     const message={role:'assistant',text:result.text,mid:genId()};
                     if(reasoning)message.reasoning=reasoning;
