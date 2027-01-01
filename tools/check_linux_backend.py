@@ -167,7 +167,8 @@ def test_gallery_server():
             pass
 
         bad = base / 'bad_origin'
-        for invalid in ('http://192.168.1.100/', 'http://192.168.1.100/app', 'http://user@192.168.1.100', 'http://a http://b'):
+        origin = 'http://192.0.2.100'
+        for invalid in (f'{origin}/', f'{origin}/app', 'http://user@192.0.2.100', 'http://a http://b'):
             bad.write_text(invalid, encoding='utf-8')
             try:
                 gs.read_trusted_lan_origin(bad)
@@ -176,8 +177,8 @@ def test_gallery_server():
                 pass
 
         good = base / 'good_origin'
-        good.write_text('http://192.168.1.100\n', encoding='utf-8')
-        assert gs.read_trusted_lan_origin(good) == 'http://192.168.1.100'
+        good.write_text(f'{origin}\n', encoding='utf-8')
+        assert gs.read_trusted_lan_origin(good) == origin
 
         # 2. Shell quoting check in source for staged restore command
         src = (LINUX_DIR / 'multiverse_gallery_server.py').read_text(encoding='utf-8')
@@ -203,7 +204,7 @@ def test_gallery_server():
         thread.start()
         try:
             # Auth check without token must return 401 even with LAN Origin header.
-            req = urllib.request.Request(f'http://127.0.0.1:{port}/health', headers={'Origin': 'http://192.168.1.100'})
+            req = urllib.request.Request(f'http://127.0.0.1:{port}/health', headers={'Origin': origin})
             try:
                 urllib.request.urlopen(req, timeout=5)
                 raise AssertionError('Expected 401 when trusted_origin is None and token is missing')

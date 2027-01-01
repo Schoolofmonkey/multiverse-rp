@@ -1,3 +1,19 @@
+# Multiverse RP v64.10
+
+- **Character Creator** keeps the narration point of view from the opening when drafting other fields. Dialogue-only openings fall back to examples, and long openings leave room for those examples.
+- **Semantic recall and People** preserve literal reasoning tags in dialogue and Markdown code. Recall excludes model reasoning from assistant turns while keeping the player's text.
+- **Story sync** sends the current revision when a client reconnects, including changes made while nobody was connected.
+- **Provider relays** handle JSON replies that begin with keepalive whitespace.
+- **Linux restore** detects an enabled Nginx installation even when it is stopped and can retain the existing Gallery service unit.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the frontend and backend. Update the web files together and follow the included install guide.
+- **Windows Portable** includes the frontend and local server. Close the old server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. Update the server and reload the desktop app to use the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.9
 
 ## Chat, memory and character creation
