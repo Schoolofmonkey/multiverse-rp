@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import tempfile
 import threading
 import unicodedata
@@ -47,11 +48,17 @@ TRUSTED_LAN_NETWORKS = tuple(ipaddress.ip_network(block) for block in (
 ))
 
 
-def read_trusted_lan_origin(path):
+def read_trusted_lan_origin(path, *, explicit=False):
     if not path.is_file():
+        if explicit:
+            raise ValueError(f'Trusted LAN origin file not found: {path}')
         return None
     origin = path.read_text(encoding='utf-8').strip()
-    if not origin or any(c.isspace() for c in origin):
+    if not origin:
+        if explicit:
+            raise ValueError('Trusted LAN requires one frontend origin, for example http://frontend.example')
+        return None
+    if any(c.isspace() for c in origin):
         raise ValueError('Trusted LAN requires one frontend origin, for example http://frontend.example')
     parsed = urlsplit(origin)
     if (parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username is not None or
@@ -382,6 +389,7 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
     story_subscribers = threading.BoundedSemaphore(16)
     revision_unknown = object()
     latest_revision = revision_unknown
+    latest_stat = revision_unknown
     backup_lock = threading.Lock()
     download_lock = threading.Lock()
     # One-time, short-lived download tickets allow native browser streaming without
@@ -511,7 +519,7 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                 return False
 
         def stream_story_revisions(self):
-            nonlocal latest_revision
+            nonlocal latest_revision, latest_stat
             if self.command == 'HEAD':
                 return self.error(405, 'Story events require GET')
             if not self.authorized():
@@ -520,13 +528,29 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                 return self.error(503, 'All live story connections are in use')
             try:
                 with story_changes:
-                    if latest_revision is revision_unknown:
-                        try:
-                            latest_revision = saved_story_etag(story_path)
-                        except FileNotFoundError:
-                            latest_revision = None
-                        except OSError:
+                    try:
+                        st = story_path.stat()
+                        current_stat = (st.st_mtime_ns, st.st_size)
+                    except FileNotFoundError:
+                        current_stat = None
+                    except OSError:
+                        if latest_revision is revision_unknown:
                             return self.error(503, 'Story revision unavailable')
+                        current_stat = latest_stat
+                    if latest_revision is revision_unknown or current_stat != latest_stat:
+                        if current_stat is None:
+                            latest_revision = None
+                            latest_stat = None
+                        else:
+                            try:
+                                latest_revision = saved_story_etag(story_path)
+                                latest_stat = current_stat
+                            except FileNotFoundError:
+                                latest_revision = None
+                                latest_stat = None
+                            except OSError:
+                                if latest_revision is revision_unknown:
+                                    return self.error(503, 'Story revision unavailable')
                 self.connection.settimeout(10)
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
@@ -536,7 +560,6 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                 self.send_header('X-Content-Type-Options', 'nosniff')
                 self.end_headers()
                 seen = revision_unknown
-                last_stat = None
                 while True:
                     with story_changes:
                         try:
@@ -545,15 +568,23 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                         except FileNotFoundError:
                             current_stat = None
                         except OSError:
-                            current_stat = last_stat
-                        if last_stat is not None and current_stat != last_stat:
-                            try:
-                                latest_revision = saved_story_etag(story_path)
-                            except FileNotFoundError:
+                            current_stat = latest_stat
+                        if current_stat != latest_stat:
+                            if current_stat is None:
                                 latest_revision = None
-                            except OSError:
-                                pass
-                        last_stat = current_stat
+                                latest_stat = None
+                                story_changes.notify_all()
+                            else:
+                                try:
+                                    latest_revision = saved_story_etag(story_path)
+                                    latest_stat = current_stat
+                                    story_changes.notify_all()
+                                except FileNotFoundError:
+                                    latest_revision = None
+                                    latest_stat = None
+                                    story_changes.notify_all()
+                                except OSError:
+                                    pass
                         changed = story_changes.wait_for(lambda: latest_revision != seen, timeout=20)
                         if changed:
                             seen = latest_revision
@@ -910,7 +941,7 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                     os.chmod(archive, 0o600)
                     info = validate_backup(archive)
                     helper = Path(__file__).resolve().parent / 'restore-multiverse.sh'
-                    result = {'staged': True, 'command': f'sudo bash {helper} {archive}', **info}
+                    result = {'staged': True, 'command': f'sudo bash {shlex.quote(str(helper))} {shlex.quote(str(archive))}', **info}
                     archive = None
                     return self.as_json(200, result)
                 except (OSError, ValueError, KeyError, zipfile.BadZipFile) as ex:
@@ -918,7 +949,7 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                 finally:
                     if archive is not None: archive.unlink(missing_ok=True)
             if requested_path == '/save':
-                nonlocal latest_revision
+                nonlocal latest_revision, latest_stat
                 if not self.authorized(): return
                 match = self.headers.get('If-Match')
                 missing_only = self.headers.get('If-None-Match') == '*'
@@ -971,6 +1002,11 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                         os.replace(temp_path, story_path)
                         temp_path = None
                         latest_revision = committed_revision
+                        try:
+                            st = story_path.stat()
+                            latest_stat = (st.st_mtime_ns, st.st_size)
+                        except OSError:
+                            latest_stat = revision_unknown
                         story_changes.notify_all()
                     try:
                         vector_memory.schedule()
@@ -1133,8 +1169,12 @@ def main():
     print('Storage:',root,flush=True)
     # Key is retrieved securely with: sudo cat /var/lib/multiverse-rp/gallery_access_key
     settings_path = Path(args.settings_file).expanduser()
-    origin_file = Path(args.trusted_lan_origin_file).expanduser() if args.trusted_lan_origin_file else settings_path.parent / 'trusted_lan_origin'
-    trusted_origin = read_trusted_lan_origin(origin_file)
+    explicit_origin = bool(args.trusted_lan_origin_file)
+    origin_file = Path(args.trusted_lan_origin_file).expanduser() if explicit_origin else settings_path.parent / 'trusted_lan_origin'
+    try:
+        trusted_origin = read_trusted_lan_origin(origin_file, explicit=explicit_origin)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     if trusted_origin:
         print('Trusted LAN origin:', trusted_origin, flush=True)
     server=ThreadingHTTPServer((args.host,args.port),make_handler(root,token,settings_path,trusted_origin))

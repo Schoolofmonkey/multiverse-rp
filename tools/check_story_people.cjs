@@ -19,8 +19,12 @@ for(const file of ['people-index.js','people-model.js','story-people.js','story-
     if(file.endsWith('.js'))runInNewContext(read(linux,path),ctx);
 }
 async function test(){
+    const replyClock=runInNewContext(read(linux,'static/scene-clock.js')+'\nMULTIVERSE_SCENE_CLOCK',{});
+    const replyParser=runInNewContext(read(linux,'static/reply-parser.js')+'\nMULTIVERSE_REPLY_PARSER',{MULTIVERSE_SCENE_CLOCK:replyClock});
     const index=ctx.createPeopleIndex({
-        storyMessageText:m=>m.text,takeSceneHeader:body=>({body}),fingerprint:m=>m.text
+        storyMessageText:m=>replyParser.storyMessageText(m),
+        takeSceneHeader:text=>replyClock.takeSceneHeader(text),
+        fingerprint:m=>m.text
     });
     const story={history:[
         {role:'assistant',mid:'a',text:'Meet Éva, the healer. Éva nods.',reasoning:'Meet Private.'},
@@ -32,6 +36,14 @@ async function test(){
     assert.equal(roster.lookup.get('evan').source,'b');
     assert.equal(roster.lookup.get('eva').source,'c');
     assert.ok(!roster.lookup.has('secret'));
+    const quotedThinkStory={history:[
+        {role:'assistant',mid:'qa',text:'"Why did it print <think>?" Mara asked. Meet Tomás, the blacksmith. <think>Meet Hidden.</think>'},
+        {role:'user',mid:'qu',text:'Why did it print <think>? Meet Clara, the baker.'}
+    ]};
+    const quotedRoster=index.build(quotedThinkStory);
+    assert.equal(quotedRoster.lookup.get('tomás')?.source,'qa','Quoted <think> in assistant dialogue must not hide later names');
+    assert.equal(quotedRoster.lookup.get('clara')?.source,'qu','Literal <think> in user message must not hide later names');
+    assert.ok(!quotedRoster.lookup.has('hidden'),'Real assistant <think> block must remain hidden from People index');
     let saves=0;
     const model=ctx.createPeopleModel({
         index,activeThread:()=>story,busy:()=>false,connection:()=>({model:'test'}),

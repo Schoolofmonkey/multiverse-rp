@@ -12,15 +12,21 @@ assert.ok(source.equals(readFileSync(windows)), 'app-creator.js copies differ. R
 
 function makeCreatorSandbox(maxContext = 16000) {
     const elements = new Map();
+    const redoButtons = new Map();
     const sent = [];
     function el(id) {
         if (elements.has(id)) return elements.get(id);
         const node = {
-            id,
+            _id: id,
+            get id() { return this._id; },
+            set id(val) {
+                this._id = val;
+                if (val) elements.set(val, this);
+            },
             value: '',
             textContent: '',
             hidden: false,
-            open: false,
+            open: true,
             disabled: false,
             classList: {contains: () => true, add() {}, remove() {}},
             options: [{disabled: false}, {disabled: false}],
@@ -28,7 +34,11 @@ function makeCreatorSandbox(maxContext = 16000) {
             append() {},
             focus() {},
             removeAttribute() {},
-            setAttribute() {},
+            setAttribute(name, value) {
+                if (name === 'aria-label' && String(value).startsWith('Redo ')) {
+                    redoButtons.set(String(value).slice(5), this);
+                }
+            },
             querySelectorAll: () => [],
             close() { this.open = false; },
             showModal() { this.open = true; }
@@ -63,13 +73,13 @@ function makeCreatorSandbox(maxContext = 16000) {
             sent.push(messages);
             return {
                 json: async () => ({
-                    choices: [{message: {content: JSON.stringify({system_prompt: 'Updated prompt.'})}}]
+                    choices: [{message: {content: JSON.stringify({system_prompt: 'Updated prompt.', first_mes: 'Updated opener.'})}}]
                 })
             };
         }
     };
     runInNewContext(source.toString('utf8'), sandbox, {filename: linux});
-    return {el, sent};
+    return {el, redoButtons, sent};
 }
 
 async function runTests() {
@@ -133,7 +143,83 @@ async function runTests() {
         assert.ok(sys.content.includes('pronoun-free third-person'), 'Prompt must instruct model on named third-person narration');
     }
 
-    console.log('Creator POV precedence, named third-person, budget sharing, head+tail truncation and parity passed.');
+    // Helper for editor Main Prompt drafting assertions.
+    async function draftMainPromptPov(name, firstMes, mesExample = '') {
+        const {el, sent} = makeCreatorSandbox(20000);
+        el('edit-name').value = name;
+        el('edit-firstmes').value = firstMes;
+        el('edit-examples').value = mesExample;
+        el('edit-main').value = 'Old prompt.';
+        await el('edit-main-draft').onclick();
+        const sys = sent[0][0].content;
+        const match = sys.match(/Keep narration outside quoted dialogue in ([^.]+)\./);
+        return match ? match[1] : '';
+    }
+
+    // Helper for Creator Redo Opening message assertions (tests system_prompt fallback).
+    async function redoFirstMesPov(name, mesExample, systemPrompt) {
+        const {el, redoButtons, sent} = makeCreatorSandbox(20000);
+        el('creator-brief').value = 'A calm harbour clerk.';
+        el('creator-field-name').value = name;
+        el('creator-field-first_mes').value = 'Old opener that should be ignored.';
+        el('creator-field-mes_example').value = mesExample;
+        el('creator-field-system_prompt').value = systemPrompt;
+        await redoButtons.get('Opening message').onclick();
+        const sys = sent[0][0].content;
+        const match = sys.match(/Keep narration outside quoted dialogue in ([^.]+)\./);
+        return match ? match[1] : '';
+    }
+
+    // 5. Genuine first-, second-, and third-person narration (including object pronouns & subordinate clauses).
+    assert.equal(await draftMainPromptPov('Mara', 'I watch her leave.'), 'first-person (I/my)');
+    assert.equal(await draftMainPromptPov('Mara', 'Mara glares at me from across the table. Her eyes narrow at my badge.'), 'first-person (I/my)');
+    assert.equal(await draftMainPromptPov('Mara', 'You watch her leave.'), 'second-person (you/your)');
+    assert.equal(await draftMainPromptPov('Mara', '*You watch her leave.*'), 'second-person (you/your)');
+    assert.equal(await draftMainPromptPov('Mara', 'You lean closer to Mara, keeping your voice low so only she can hear.'), 'second-person (you/your)');
+    assert.equal(await draftMainPromptPov('Mara', 'When she turns away, you slip the key into your pocket.'), 'second-person (you/your)');
+    assert.equal(await draftMainPromptPov('Mara', 'Mara leans against the doorframe and watches you closely.'), 'third-person (he/she/they)');
+    assert.equal(await draftMainPromptPov('Mara', 'Mara leans against the doorframe and watches you closely, waiting for your answer as you step inside.'), 'third-person (he/she/they)');
+    assert.equal(await draftMainPromptPov('Mara', 'She watches you leave.'), 'third-person (he/she/they)');
+
+    // 6. Multiline quoted dialogue must be ignored when judging narration POV.
+    assert.equal(
+        await draftMainPromptPov('Mara', 'She sighs. "I told you yesterday,\nI left my notebook in my locker."'),
+        'third-person (he/she/they)'
+    );
+    assert.equal(
+        await draftMainPromptPov('Mara', '“I thought you knew,\nmy train leaves at six.”'),
+        ''
+    );
+
+    // 7. Irregular and regular past-tense named and proper-name narration.
+    assert.equal(await draftMainPromptPov('Mara', 'Mara sat at the table and said nothing.'), 'third-person (he/she/they)');
+    assert.equal(await draftMainPromptPov('', 'Elena walked into the kitchen and stood by the stove.'), 'third-person (he/she/they)');
+
+    // 8. system_prompt extracts only explicit POV declarations, never "You are..." model instructions.
+    assert.equal(
+        await redoFirstMesPov('Mara', '"Hello there."', 'You are Mara. Keep your replies grounded and stay in character.'),
+        ''
+    );
+    assert.equal(
+        await redoFirstMesPov('Mara', '"Hello there."', 'You are Mara. Write narration in second-person.'),
+        'second-person (you/your)'
+    );
+    assert.equal(
+        await redoFirstMesPov('Mara', '"Hello there."', 'Do not use first-person; write in third-person.'),
+        'third-person (he/she/they)'
+    );
+    assert.equal(
+        await redoFirstMesPov('Mara', '"Hello there."', 'Use first-person or third-person as needed.'),
+        ''
+    );
+
+    // 9. Genuinely ambiguous or pronoun-free ambient text leaves the hint unset.
+    assert.equal(await draftMainPromptPov('Mara', 'She opens the door. You step inside.'), '');
+    assert.equal(await draftMainPromptPov('Mara', 'Mara opens the door. You step inside.'), '');
+    assert.equal(await draftMainPromptPov('Mara', 'Silence fell over the room. Rain hammered against the glass.'), '');
+    assert.equal(await draftMainPromptPov('Mara', 'Mara glares at me.'), '');
+
+    console.log('Creator POV precedence, narrator detection, system_prompt handling, budget sharing, head+tail truncation and parity passed.');
 }
 
 runTests().catch(err => {

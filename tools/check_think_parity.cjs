@@ -25,7 +25,17 @@ const vectors = [
     ['straight single-quoted tag', "She wrote '<think>example</think>' on the board."],
     ['curly single-quoted tag', "She wrote ‘<think>example</think>’ on the board."],
     ['ordinary apostrophes before and after real block', "Mara's journal mentions <think>real hidden</think> and Bob's note stays."],
+    ['unicode apostrophe before real block', "Éva's satchel hides <think>real hidden</think> beside Tomás's map."],
     ['quoted think with no real block', 'She laughed. "Wait, why did the log print <think> there?" Then she handed over the key.'],
+    ['leading orphan closing think tag', 'internal notes</think>\nVisible reply line.'],
+    ['unclosed think block only', '<think>unclosed hidden plan'],
+    ['visible prefix before unclosed think block', 'Visible start. <think>unclosed tail'],
+    ['quoted think before unclosed real think block', 'She asked, "Why <think>?" <think>unclosed tail'],
+    ['trailing end_of_sentence marker', 'Visible reply.<|end_of_sentence|>leaked turn'],
+    ['trailing user role marker', 'Visible reply.<|user|>next player turn'],
+    ['italic line with end_of_sentence marker', '*Italic line.<|end_of_sentence|>*'],
+    ['quoted end_of_sentence marker', 'She quoted "<|end_of_sentence|>" and kept talking.'],
+    ['backticked user marker', 'The token `<|user|>` appeared in the log.'],
 ];
 
 const pyScript = `
@@ -33,7 +43,10 @@ import json, sys
 sys.path.insert(0, ${JSON.stringify(resolve(root, 'linux/multiverse-rp'))})
 import multiverse_vector_memory as vm
 inputs = json.loads(sys.stdin.read())
-print(json.dumps([vm._visible_text(text) for text in inputs]))
+print(json.dumps([
+    {'assistant': vm._visible_text(text, 'assistant'), 'user': vm._visible_text(text, 'user')}
+    for text in inputs
+]))
 `;
 
 let pyOut;
@@ -52,9 +65,13 @@ assert.ok(pyOut, 'python or python3 is required to run think parity checks');
 const pyResults = JSON.parse(pyOut);
 
 for (const [i, [label, input]] of vectors.entries()) {
-    const jsResult = parser.storyMessageText({role: 'assistant', text: input}).trim();
-    const pyResult = pyResults[i].trim();
-    assert.equal(pyResult, jsResult, `Mismatch for [${label}]:\n  input: ${JSON.stringify(input)}\n  js:    ${JSON.stringify(jsResult)}\n  py:    ${JSON.stringify(pyResult)}`);
+    const jsAssistant = clock.takeSceneHeader(parser.storyMessageText({role: 'assistant', text: input})).body.trim();
+    const pyAssistant = pyResults[i].assistant.trim();
+    assert.equal(pyAssistant, jsAssistant, `Assistant mismatch for [${label}]:\n  input: ${JSON.stringify(input)}\n  js:    ${JSON.stringify(jsAssistant)}\n  py:    ${JSON.stringify(pyAssistant)}`);
+
+    const jsUser = parser.storyMessageText({role: 'user', text: input}).trim();
+    const pyUser = pyResults[i].user.trim();
+    assert.equal(pyUser, jsUser, `User mismatch for [${label}]:\n  input: ${JSON.stringify(input)}\n  js:    ${JSON.stringify(jsUser)}\n  py:    ${JSON.stringify(pyUser)}`);
 }
 
-console.log(`Think stripping parity passed across ${vectors.length} shared vectors (reply-parser.js == multiverse_vector_memory.py).`);
+console.log(`Think stripping parity passed across ${vectors.length} shared vectors for both assistant and user turns (reply-parser.js == multiverse_vector_memory.py).`);

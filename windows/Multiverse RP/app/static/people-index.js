@@ -24,7 +24,7 @@ function createPeopleIndex({storyMessageText,takeSceneHeader,fingerprint}){
     function scan(m){
         const old=cache.get(m);
         if(old?.raw===m.text&&old.role===m.role)return old;
-        const text=takeSceneHeader(storyMessageText(m)).body.replace(/<think\b[^>]*>[\s\S]*?(?:<\/think>|$)/gi,'')
+        const text=takeSceneHeader(storyMessageText(m)).body
             .replace(/[*_]/g,'').replace(/[ \t]+/g,' ').normalize('NFC');
         const hits=new Map(),ties=new Map();
         for(const match of text.matchAll(kinship)){

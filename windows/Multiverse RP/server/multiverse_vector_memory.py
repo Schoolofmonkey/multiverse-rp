@@ -45,48 +45,100 @@ def _fastembed_import():
     return TextEmbedding
 
 
-_THINK_BLOCK_RE = re.compile(r'<(think|thinking|reasoning|analysis)\b[^>]*>[\s\S]*?</\1\s*>', re.IGNORECASE)
 # Ported from reply-parser.js REPLY_LITERALS so code-fence/backtick runs and quoted
-# spans match identically (e.g. `` opens/closes only on ``, 5'10" and Mara's do not start spans).
+# spans match identically (e.g. `` opens/closes only on ``, 5'10" and Mara's/Éva's do not start spans).
 _QUOTED_LITERAL_RE = re.compile(
     r'(?<!`)(`+)(?!`)[\s\S]*?(?:(?<!`)\1(?!`)|$)'
     r'|(?<!\d)"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)'
     r'|“[^”]*(?:”|$)'
     r'|‘[^’\r\n]*(?:’|$)'
-    r'|(?<!\w)\'(?:\\.|[^\'\\\r\n])*(?:\'|\\?$)'
+    r'|(?<![^\W_])\'(?:\\.|[^\'\\\r\n])*(?:\'|\\?$)'
 )
 _SCENE_HEADER_RE = re.compile(r'^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)[^\]\r\n]{0,320}\]\*{0,3}\s*', re.UNICODE)
+_LEADING_ASSISTANT_RE = re.compile(r'^\s*<[｜|]assistant[｜|]>\s*', re.IGNORECASE)
+_ROLE_END_RE = re.compile(r'<[｜|](?:end[▁_]of[▁_]sentence|user|assistant|system)[｜|]>', re.IGNORECASE)
+_SCENE_PROMPT_START = '[Scene clock — keep the single bracketed header'
+_WRAPPED_SCENE_ITALIC_RE = re.compile(r'^(\*\[\s*(?:🕰️?|⏰|🕒)[^\]\r\n]{1,320}\])([^\s*][\s\S]*)\*$', re.UNICODE)
+_FIRST_THINK_TAG_RE = re.compile(r'<(/?)(think|thinking|reasoning|analysis)\s*>', re.IGNORECASE)
+_OPEN_THINK_RE = re.compile(r'<(think|thinking|reasoning|analysis)\b[^>]*>', re.IGNORECASE)
+_SCENE_LINE_RE = re.compile(r'^[ \t]*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)([^\]\r\n]{1,320})\]\*{0,3}[ \t]*\r?\n?', re.MULTILINE | re.UNICODE)
 
 
-def _strip_closed_think_blocks(text):
+def _mask_literals(text):
     if '<' not in text:
         return text
     # Mask backtick and quoted spans with equal-length text so literal tags never strip narration.
-    masked = _QUOTED_LITERAL_RE.sub(lambda m: m.group(0).replace('<', ' '), text)
-    spans = [(m.start(), m.end()) for m in _THINK_BLOCK_RE.finditer(masked)]
-    if not spans:
-        return text
-    parts = []
-    cursor = 0
-    for start, end in spans:
-        parts.append(text[cursor:start])
-        cursor = end
-    parts.append(text[cursor:])
-    return ''.join(parts)
+    return _QUOTED_LITERAL_RE.sub(lambda m: m.group(0).replace('<', ' '), text)
 
 
-def _visible_text(text):
-    value = _strip_closed_think_blocks(str(text or ''))
+def _clean_assistant_end(text):
+    if '<' in text:
+        text = _LEADING_ASSISTANT_RE.sub('', text, count=1)
+        match = _ROLE_END_RE.search(_mask_literals(text))
+        if match:
+            suffix = text[match.end():]
+            text = text[:match.start()].rstrip() + (suffix.strip() if re.fullmatch(r'\*{1,3}\s*', suffix) else '')
+    idx = text.find(_SCENE_PROMPT_START)
+    if idx >= 0 and not text[text.rfind('\n', 0, idx) + 1:idx].strip():
+        return text[:idx].rstrip()
+    return text
+
+
+def _strip_leading_scene_headers(text):
+    value = text
     while True:
         stripped = _SCENE_HEADER_RE.sub('', value, count=1)
         if stripped == value:
             break
         value = stripped
-    return value.strip()
+    return value
 
 
-def _chunks(text):
-    text = _visible_text(text)
+def _strip_assistant_thinking(text):
+    raw = _clean_assistant_end(text)
+    raw = _WRAPPED_SCENE_ITALIC_RE.sub(
+        lambda m: m.group(1) + '*\n\n' + m.group(2) + ('*' if m.group(2).endswith('*') and not m.group(2).endswith('**') else ''),
+        raw,
+        count=1,
+    )
+    body = _strip_leading_scene_headers(raw).lstrip()
+    masked = _mask_literals(body)
+    first = _FIRST_THINK_TAG_RE.search(masked)
+    if first and first.group(1) == '/' and not body[:first.start()].endswith(('"', "'", '“', '‘', '`')):
+        body = body[first.end():].lstrip()
+        masked = _mask_literals(body)
+    visible_parts = []
+    while True:
+        tag = _OPEN_THINK_RE.search(masked)
+        if not tag:
+            break
+        visible_parts.append(body[:tag.start()])
+        body = body[tag.end():]
+        end = re.search(rf'</{re.escape(tag.group(1))}\s*>', _mask_literals(body), re.IGNORECASE)
+        if not end:
+            boundary = len(body)
+            if not ''.join(visible_parts).strip():
+                for match in _SCENE_LINE_RE.finditer(body):
+                    header_inner = match.group(1)
+                    if re.search(r'\b\d{1,2}:\d{2}\b', header_inner) and '|' in header_inner and body[match.end():].strip():
+                        boundary = match.start()
+            body = body[boundary:]
+            break
+        body = body[end.end():]
+        masked = _mask_literals(body)
+    value = (''.join(visible_parts) + body).lstrip()
+    return _strip_leading_scene_headers(value).strip()
+
+
+def _visible_text(text, role='assistant'):
+    value = str(text or '')
+    if role != 'assistant':
+        return value.strip()
+    return _strip_assistant_thinking(value)
+
+
+def _chunks(text, role='assistant'):
+    text = _visible_text(text, role)
     if not text:
         return []
     result = []
@@ -251,7 +303,7 @@ class VectorMemory:
                     continue
                 mid = str(msg.get('mid') or 'legacy-' + str(position))[:150]
                 role = msg['role']
-                for idx, piece in enumerate(_chunks(msg.get('text',''))):
+                for idx, piece in enumerate(_chunks(msg.get('text',''), role)):
                     chunk_id = mid + ':' + str(idx)
                     digest = hashlib.sha256((role + '\x00' + piece).encode('utf-8')).hexdigest()
                     desired[(tid, chunk_id)] = (tid, chunk_id, mid, position, role, piece, digest)

@@ -119,6 +119,20 @@ def reply_stream(handler, upstream, first_chunk=b''):
             pass
 
 
+def read_stream_prefix(upstream, limit=4096):
+    chunks = []
+    size = 0
+    while size < limit:
+        chunk = upstream.read1(min(1024, limit - size))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+        if chunk.lstrip():
+            break
+    return b''.join(chunks)
+
+
 def relay(handler, action):
     if handler.headers.get('X-Multiverse-Provider') != '1':
         return handler.error(403, 'Expected a request from Multiverse RP')
@@ -150,8 +164,9 @@ def relay(handler, action):
             if payload and payload.get('stream'):
                 if upstream.headers.get_content_type() == 'text/event-stream':
                     return reply_stream(handler, upstream)
-                first = upstream.read1(1024)
-                if first and not first.lstrip().startswith(b'{'):
+                first = read_stream_prefix(upstream)
+                stripped = first.lstrip()
+                if stripped and not stripped.startswith(b'{'):
                     return reply_stream(handler, upstream, first)
                 data = first + upstream.read(MAX_RESPONSE + 1 - len(first))
             else:

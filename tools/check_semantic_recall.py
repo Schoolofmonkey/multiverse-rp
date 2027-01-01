@@ -24,14 +24,36 @@ assert "more hidden notes" not in visible, visible
 assert "🕰️" not in visible, visible
 assert visible == "Visible reply line.\n\nFinal line.", repr(visible)
 
-# Unmatched <think> tag (e.g. quoted in dialogue) must NOT truncate the rest of the message.
+# Quoted unmatched <think> tag in dialogue must NOT truncate the rest of the message.
 unmatched = 'She laughed. "Wait, why did the log print <think> there?" Then she handed over the key.'
-assert vm._visible_text(unmatched) == unmatched, repr(vm._visible_text(unmatched))
-assert vm._chunks(unmatched) == [unmatched], vm._chunks(unmatched)
+assert vm._visible_text(unmatched, "assistant") == unmatched, repr(vm._visible_text(unmatched, "assistant"))
+assert vm._chunks(unmatched, "assistant") == [unmatched], vm._chunks(unmatched, "assistant")
 
-# Mixed unmatched + closed block keeps surrounding text and strips only the closed block.
-mixed = 'Before <think> quote. <analysis>hidden</analysis> After the tag.'
-assert vm._visible_text(mixed) == 'Before <think> quote.  After the tag.', repr(vm._visible_text(mixed))
+# Quoted <think> + closed block keeps surrounding text and strips only the closed block.
+mixed_quoted = 'Before "<think>" quote. <analysis>hidden</analysis> After the tag.'
+assert vm._visible_text(mixed_quoted, "assistant") == 'Before "<think>" quote.  After the tag.', repr(vm._visible_text(mixed_quoted, "assistant"))
+
+# Unquoted unclosed <think> tail is stripped on assistant turns (matching reply-parser.js)
+# but preserved verbatim on user turns.
+unclosed_assistant = 'Before <think> hidden tail'
+assert vm._visible_text(unclosed_assistant, "assistant") == 'Before', repr(vm._visible_text(unclosed_assistant, "assistant"))
+assert vm._chunks(unclosed_assistant, "assistant") == ['Before'], vm._chunks(unclosed_assistant, "assistant")
+assert vm._visible_text(unclosed_assistant, "user") == unclosed_assistant, repr(vm._visible_text(unclosed_assistant, "user"))
+assert vm._chunks(unclosed_assistant, "user") == [unclosed_assistant], vm._chunks(unclosed_assistant, "user")
+
+# Closed <think>...</think> on user turns stays intact to match storyMessageText({role:'user'}).
+user_closed = 'Keep <think>example</think> intact.'
+assert vm._visible_text(user_closed, "user") == user_closed, repr(vm._visible_text(user_closed, "user"))
+assert vm._chunks(user_closed, "user") == [user_closed], vm._chunks(user_closed, "user")
+
+# Leading orphan closing tag and trailing stop markers strip on assistant only.
+orphan = 'internal reasoning</think>\nVisible answer.'
+assert vm._visible_text(orphan, "assistant") == 'Visible answer.', repr(vm._visible_text(orphan, "assistant"))
+assert vm._visible_text(orphan, "user") == orphan, repr(vm._visible_text(orphan, "user"))
+
+role_tail = 'Visible line.<|end_of_sentence|>leaked extra'
+assert vm._visible_text(role_tail, "assistant") == 'Visible line.', repr(vm._visible_text(role_tail, "assistant"))
+assert vm._visible_text(role_tail, "user") == role_tail, repr(vm._visible_text(role_tail, "user"))
 
 # Quoted "<think>example</think>" must remain intact.
 quoted_pair = 'She reads aloud, "<think>example</think>" and keeps walking.'
@@ -49,7 +71,7 @@ assert vm._visible_text(curly_then_real) == 'She says, “Is <think> a tag?”  
 inch_mark = "He is 5'10\" tall. <think>hidden</think> Done."
 assert vm._visible_text(inch_mark) == "He is 5'10\" tall.  Done.", repr(vm._visible_text(inch_mark))
 
-# Backtick spans and single-quoted tags must remain intact, while apostrophes (Mara's) do not mask real blocks.
+# Backtick spans and single-quoted tags must remain intact, while apostrophes (Mara's, Éva's) do not mask real blocks.
 backtick_pair = "Look at `<think>example</think>` in the log."
 assert vm._visible_text(backtick_pair) == backtick_pair, repr(vm._visible_text(backtick_pair))
 
@@ -62,7 +84,7 @@ assert vm._visible_text(single_straight) == single_straight, repr(vm._visible_te
 single_curly = "She wrote ‘<think>example</think>’ on the board."
 assert vm._visible_text(single_curly) == single_curly, repr(vm._visible_text(single_curly))
 
-apostrophe = "Mara's journal mentions <think>real hidden</think> and Bob's note stays."
-assert vm._visible_text(apostrophe) == "Mara's journal mentions  and Bob's note stays.", repr(vm._visible_text(apostrophe))
+apostrophe = "Mara's journal mentions <think>real hidden</think> and Éva's note stays."
+assert vm._visible_text(apostrophe) == "Mara's journal mentions  and Éva's note stays.", repr(vm._visible_text(apostrophe))
 
-print("Semantic recall closed-think stripping, literal-span masking, apostrophe safety and parity passed.")
+print("Semantic recall role-aware think stripping, literal-span masking, apostrophe safety and parity passed.")

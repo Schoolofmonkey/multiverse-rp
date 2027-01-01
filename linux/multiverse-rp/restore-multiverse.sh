@@ -48,11 +48,26 @@ validator="$script_dir/multiverse_full_backup.py"
 [[ -f "$validator" ]] || { echo 'Place the trusted validator beside this helper.' >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo 'Python 3 is required to verify the backup.' >&2; exit 1; }
 
-if [[ "$verify_only" != 1 && "$EUID" -ne 0 ]]; then
+if [[ "$verify_only" != 1 && "$(id -u)" -ne 0 ]]; then
   echo 'The actual restore needs administrator privileges.' >&2
   printf 'Run: sudo bash %q %q\n' "$script_dir/restore-multiverse.sh" "$archive" >&2
   exit 1
 fi
+
+find_sbin() {
+  local name="$1"
+  if command -v "$name" >/dev/null 2>&1; then
+    command -v "$name"
+    return 0
+  fi
+  for candidate in "/usr/sbin/$name" "/sbin/$name"; do
+    if [[ -x "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
 
 python3 -I "$validator" verify --archive "$archive"
 if [[ "$verify_only" == 1 ]]; then
@@ -76,15 +91,31 @@ command -v systemctl >/dev/null 2>&1 || { echo 'This restore requires systemd.' 
 if [[ "$web_server" == 'auto' ]]; then
   if systemctl is-active --quiet nginx.service; then
     web_server='nginx'
+  elif systemctl is-enabled --quiet nginx.service \
+    && ! systemctl is-active --quiet apache2.service \
+    && ! systemctl is-enabled --quiet apache2.service; then
+    web_server='nginx'
   else
     web_server='apache'
   fi
 fi
-if [[ "$web_server" == 'apache' ]] && ! command -v apache2 >/dev/null 2>&1; then
-  command -v apt-get >/dev/null 2>&1 || { echo 'Install Apache before restoring.' >&2; exit 1; }
-  apt-get update
-  DEBIAN_FRONTEND=noninteractive apt-get install -y apache2
+
+# Validate the chosen web server before replacing any files.
+if [[ "$web_server" == 'nginx' ]]; then
+  nginx_bin="$(find_sbin nginx)" || { echo 'Nginx is not installed. Install and configure Nginx before restoring.' >&2; exit 1; }
+  "$nginx_bin" -t >/dev/null 2>&1 || { echo 'Nginx configuration test failed. Fix Nginx before restoring.' >&2; exit 1; }
+else
+  if ! find_sbin apache2 >/dev/null 2>&1; then
+    command -v apt-get >/dev/null 2>&1 || { echo 'Install Apache before restoring.' >&2; exit 1; }
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y apache2
+    find_sbin apache2 >/dev/null 2>&1 || { echo 'Apache installation did not provide apache2.' >&2; exit 1; }
+  fi
+  if apachectl_bin="$(find_sbin apache2ctl)"; then
+    "$apachectl_bin" -t >/dev/null 2>&1 || { echo 'Apache configuration test failed. Fix Apache before restoring.' >&2; exit 1; }
+  fi
 fi
+
 restore_args=(restore --archive "$archive")
 if [[ "$preserve_unit" == 1 || "$web_server" == 'nginx' ]]; then
   restore_args+=(--preserve-unit)
@@ -92,6 +123,9 @@ fi
 python3 -I "$validator" "${restore_args[@]}"
 
 if [[ "$web_server" == 'nginx' ]]; then
+  if ! systemctl is-active --quiet nginx.service; then
+    systemctl start nginx.service
+  fi
   systemctl is-active --quiet nginx.service || { echo 'Nginx is not running.' >&2; exit 1; }
   systemctl is-active --quiet multiverse-gallery.service || { echo 'Multiverse Gallery/backend is not running.' >&2; exit 1; }
   echo 'PASS: Nginx and multiverse-gallery.service are running (Apache untouched).'

@@ -107,30 +107,59 @@
         }
         return null;
     }
-    function fieldNarrationPov(text,characterName=''){
-        const narration=String(text||'').replace(/"[^"\n]*"|“[^”\n]*”/g,' ');
+    function systemPromptPov(text){
+        const cleaned=String(text||'').replace(/"[^"]*"|“[^”]*”/g,' ')
+            .replace(/\b(?:not|never|avoid|without|don['’]t|do\s+not|instead\s+of|rather\s+than)\s+(?:use\s+|using\s+|write\s+in\s+|writing\s+in\s+|narrat(?:e|ing)\s+in\s+|switch(?:ing)?\s+to\s+)?(?:first|second|third)[-\s]person\b/gi,' ');
+        const found=new Set([...cleaned.matchAll(/\b(first|second|third)[-\s]person\b/gi)].map(m=>m[1].toLowerCase()));
+        if(found.size!==1)return '';
+        const pov=[...found][0];
+        return pov==='first'?'first-person (I/my)':pov==='second'?'second-person (you/your)':'third-person (he/she/they)';
+    }
+    function fieldNarrationPov(text,characterName='',field=''){
+        if(field==='system_prompt')return systemPromptPov(text);
+        const narration=String(text||'').replace(/"[^"]*"|“[^”]*”/g,' ');
         if(!narration.trim())return '';
-        const first=(narration.match(/\b(?:I|me|my|mine|myself)\b/gi)||[]).length;
-        const second=(narration.match(/\b(?:you|your|yours|yourself)\b/gi)||[]).length;
-        const third=(narration.match(/\b(?:he|him|his|she|her|hers|they|them|their)\b/gi)||[]).length;
-        if(first>second&&first>third&&first>=2)return 'first-person (I/my)';
-        if(second>first&&second>third&&second>=2)return 'second-person (you/your)';
-        if(third>first&&third>second&&third>=2)return 'third-person (he/she/they)';
+        const irregularVerbs='sat|stood|said|spoke|took|gave|came|went|left|held|kept|felt|knew|thought|saw|ran|made|fell';
+        const baseVerbs='is|was|has|had|does|did|goes|says|asks|puts|sets|walks|steps|leans|turns|looks|smiles|frowns|laughs|sighs|nods|shakes|opens|closes|takes|picks|pulls|pushes|sits|stands|moves|speaks|mutters|whispers|replies|watches|waits|crosses|folds|reaches|glances|blinks|stares|grabs|holds|gives|brings|leaves|enters|exits|stops|starts|begins|continues|finishes|'+irregularVerbs;
+        const namedVerbs='(?:'+baseVerbs+'|[a-z]{3,}(?:s|ed))';
+        const properVerbs='(?:'+baseVerbs+'|[a-z]{3,}ed)';
+        const nonProper='The|This|That|These|Those|There|Here|When|While|After|Before|Then|Soon|Later|Still|Just|Even|Only|Every|Some|Many|Most|Nothing|Nobody|Someone|Everyone|Something|Anything|Everything|Yes|No|Okay|Well|Please|Maybe|Never|Always|I|We|Our|My|You|Your|Yours|He|Him|His|She|Her|Hers|They|Them|Their|It|Its|One|All|Both|Each|Few|Several|Other|Others|Another|Such|What|Which|Who|Whose|Where|Why|How|If|Though|Although|Because|Since|Until|Unless|Once|Now|Today|Tonight|Yesterday|Tomorrow|Silence|Night|Morning|Evening|Dawn|Dusk|Rain|Wind|Snow|Sunlight|Light|Darkness|Shadow|Shadows|Time|Hours|Minutes|Seconds|Days';
+        const firstPron=(narration.match(/\b(?:I|me|my|mine|myself)\b/gi)||[]).length;
+        const secondPron=(narration.match(/\b(?:you|your|yours|yourself|yourselves)\b/gi)||[]).length;
+        const thirdPron=(narration.match(/\b(?:he|him|his|she|her|hers|they|them|their|theirs|himself|herself|themselves)\b/gi)||[]).length;
+        const mainBoundary='(?:^|[.!?;:—–*\\n]\\s*|,\\s*(?:(?:[Aa]nd|[Bb]ut|[Yy]et|[Tt]hen)\\s+)?)(?:(?:[Tt]hen|[Nn]ow|[Ss]oon|[Ss]till|[Ll]ater|[Ss]lowly|[Qq]uietly|[Ss]oftly|[Ff]inally|[Ss]uddenly|[Ii]nstead|[Mm]aybe|[Pp]erhaps|[Gg]ently|[Cc]arefully|[Ss]ilently|[Cc]almly)\\s+,?\\s*)?';
+        const prepAfterYou='in|on|at|to|for|with|from|by|of|as|into|onto|upon|over|under|behind|beside|between|without|within|near|around|against|across|through|toward|towards|about|after|before|included|too|alone';
+        const subord='(?:as|when|while|if|though|although|because|since|once|until|unless|before|after|where|that|so)';
+        const firstMain=(narration.match(new RegExp(mainBoundary+"(?:I(?:\\s+[a-z'’]|['’](?:m|ve|d|ll)\\b)|My\\s+[a-z]+\\s+"+namedVerbs+"\\b)",'gi'))||[]).length;
+        const secondMain=(narration.match(new RegExp(mainBoundary+"(?:you(?:['’](?:re|ve|d|ll)\\b|\\s+(?!"+prepAfterYou+"\\b)[a-z]{2,}\\b)|your\\s+[a-z]+\\s+"+namedVerbs+"\\b)",'gi'))||[]).length;
+        const thirdPronMain=(narration.match(new RegExp(mainBoundary+"(?:(?:he|she|they)(?:['’](?:s|re|ve|d|ll)\\b|\\s+[a-z]{2,}\\b)|(?:his|her|their)\\s+[a-z]+\\s+"+namedVerbs+"\\b)",'gi'))||[]).length;
         const firstName=String(characterName||'').trim().split(/\s+/)[0];
-        if(firstName.length>=2){
-            const escaped=firstName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-            const namedAction=new RegExp('(?:^|[.!?*\\n]\\s*)'+escaped+'\\s+(?:is|was|has|had|does|did|goes|says|asks|puts|sets|walks|steps|leans|turns|looks|smiles|frowns|laughs|sighs|nods|shakes|opens|closes|takes|picks|pulls|pushes|sits|stands|moves|speaks|mutters|whispers|replies|watches|waits|crosses|folds|reaches|glances|blinks|stares|grabs|holds|gives|brings|leaves|enters|exits|stops|starts|begins|continues|finishes|[a-z]{3,}(?:s|ed))\\b','i');
-            if(namedAction.test(narration))return 'third-person (he/she/they)';
-        }
-        // Recognize pronoun-free third-person narration using a capitalized proper name + verb.
-        const properAction=/(?:^|[.!?\n*]\s*)(?!(?:The|This|That|These|Those|There|Here|When|While|After|Before|Then|Soon|Later|Still|Just|Even|Only|Every|Some|Many|Most|Nothing|Nobody|Someone|Everyone|Yes|No|Okay|Well|Please|Maybe|Never|Always)\b)\p{Lu}[\p{L}\p{M}'’-]{1,}\s+(?:is|was|has|had|does|did|goes|says|asks|puts|sets|walks|steps|leans|turns|looks|smiles|frowns|laughs|sighs|nods|shakes|opens|closes|takes|picks|pulls|pushes|sits|stands|moves|speaks|mutters|whispers|replies|watches|waits|crosses|folds|reaches|glances|blinks|stares|grabs|holds|gives|brings|leaves|enters|exits|stops|starts|begins|continues|finishes)\b/u;
-        if(properAction.test(narration))return 'third-person (he/she/they)';
+        const escaped=firstName.length>=2?firstName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'';
+        const namedHits=escaped?(narration.match(new RegExp(mainBoundary+escaped+'\\s+'+namedVerbs+'\\b','gi'))||[]).length:0;
+        const properAction=new RegExp('(?:'+mainBoundary+')(?!('+nonProper+(escaped?'|'+escaped:'')+")\\b)\\p{Lu}[\\p{L}\\p{M}'’-]{1,}\\s+"+properVerbs+'\\b','gu');
+        const properHits=(narration.match(properAction)||[]).length;
+        const thirdMain=thirdPronMain+namedHits+properHits;
+        const firstInline=(narration.match(/\bI(?:\s+[a-z]|['’](?:m|ve|d|ll)\b)/g)||[]).length;
+        const thirdNom=Math.max(0,(narration.match(/\b(?:he|she|they)(?:\s+[a-z]{2,}|['’](?:s|re|ve|d|ll))\b/gi)||[]).length
+            -(narration.match(new RegExp('\\b'+subord+'\\s+(?:only\\s+)?(?:he|she|they)\\b','gi'))||[]).length);
+        const secondContractions=Math.max(0,(narration.match(/\byou['’](?:re|ve|d|ll)\b/gi)||[]).length
+            -(narration.match(new RegExp('\\b'+subord+"\\s+you['’](?:re|ve|d|ll)\\b",'gi'))||[]).length);
+        const fScore=Math.max(firstMain,firstInline)+(firstPron>=2?1:0);
+        const sScore=Math.max(secondMain,secondContractions);
+        const tScore=Math.max(thirdMain,thirdNom+namedHits+properHits);
+        if(fScore>sScore&&fScore>tScore&&(firstMain>=1||firstInline>=1||firstPron>=2))return 'first-person (I/my)';
+        if(firstPron>=2&&firstPron>thirdPron&&firstPron>secondPron)return 'first-person (I/my)';
+        if(tScore>fScore&&tScore>sScore&&firstPron===0)return 'third-person (he/she/they)';
+        if(tScore>fScore&&tScore>sScore&&tScore>=2&&thirdPron>firstPron)return 'third-person (he/she/they)';
+        if(sScore>fScore&&sScore>tScore&&firstPron===0)return 'second-person (you/your)';
+        if(thirdPron>=2&&firstPron===0&&secondPron===0&&fScore===0&&sScore===0)return 'third-person (he/she/they)';
+        if(secondPron>=2&&firstPron===0&&thirdPron===0&&fScore===0&&tScore===0)return 'second-person (you/your)';
         return '';
     }
     function detectNarrationPov(existing,only){
         for(const key of povFields){
             if(key===only)continue;
-            const found=fieldNarrationPov(existing?.[key],existing?.name);
+            const found=fieldNarrationPov(existing?.[key],existing?.name,key);
             if(found)return found;
         }
         return '';
