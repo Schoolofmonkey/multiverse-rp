@@ -161,8 +161,16 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         const modelDirection=/\b(?:my task is to|(?:my|the) response should|(?:I|we) (?:need|have) to (?:respond|write|reply|continue|stay in character|avoid making decisions for)|(?:I|we) should (?:respond|write|reply|continue) (?:as|in character|the next))\b/i;
         const writingCue=/\b(?:stay in character|avoid making decisions for (?:the )?(?:user|player)|(?:assistant|model|roleplay|next) (?:reply|response|message|turn)|(?:my|the) response should|system prompt)\b/i;
         const writingMode=/\b(?:respond|reply|write|continue) (?:as (?!\w+ as\b)|in (?:character|(?:the )?(?:first|second|third)[ -]person)|(?:a |the )?(?:reply|response|message) to the (?:user|player)\b)/i;
+        // Some routes switch from a reasoning field to untagged drafting notes.
+        // Require both a reference to the request and a writing instruction.
+        const drafting=/\b(?:let me|I['’]ll|I (?:can|should|must|need to)|we (?:should|must|need to)) (?:write|craft|draft|compose|generate) (?:the |this |a |my )?(?:next )?(?:scene|reply|response|turn)\b/i;
+        const direction=/\b(?:the (?:user|player) (?:says|wants|asked|is asking)|(?:per|follow|following) the instructions?|system prompt|lorebook|without writing for)\b/i;
+        const requestOpening=/^\*{0,3}(?:(?:he|she|they) wants?\b|(?:let me|I (?:can|need to|should)) (?:craft|write|draft|compose)\b)/i;
         function isPlanning(text,hasBoundary=false){
             const narration=sceneNarration(text);
+            if(drafting.test(narration)&&direction.test(narration))return true;
+            if(requestOpening.test(narration)&&playerBrief.test(narration)&&
+                /\b(?:per the instructions?|the instructions? says?|system prompt|lorebook)\b/i.test(narration))return true;
             if(!modelDirection.test(narration))return false;
             if(hasBoundary&&playerBrief.test(narration))return true;
             if(!planningStart.test(narration))return false;
@@ -194,18 +202,34 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         }
         if(streaming&&recapClock.test(body))return {text:'',reasoning:reasoning.join('\n\n').trim()};
         if(isPlanning(body))return {text:'',reasoning:[...reasoning,body].join('\n\n').trim()};
-        const possibleOpening=["it's",'it’s','it is','the current time','the time','okay','alright','all right','so','let','the user','the player','we need','my task'];
+        const possibleOpening=["it's",'it’s','it is','the current time','the time','okay','alright','all right','so','let','the user','the player','we need','my task','he wants','she wants','they want','i can write','i should write','i need to write'];
         const lead=body.replace(/^\*{1,3}/,'').toLowerCase();
-        if(streaming&&(planningStart.test(body)||lead.length<32&&possibleOpening.some(opening=>
-            opening.startsWith(lead)||lead.startsWith(opening)))){
-            return {text:'',reasoning:reasoning.join('\n\n').trim()};
+        if(streaming){
+            const narration=sceneNarration(body);
+            // Third-person narration often starts with "he wants". Release it
+            // as action becomes clear, or once the opening has had room to resolve.
+            const storyAction=/(?:[.!?]\s+|,\s*(?:so|and|but)\s+)(?:he|she|they)\s+\p{L}{3,}\s/iu.test(narration);
+            const requestMarkers=direction.test(narration)||playerBrief.test(narration)||writingCue.test(narration);
+            const maybeRequest=requestOpening.test(narration)&&
+                (requestMarkers||(!storyAction&&lead.length<160));
+            const partialLead=lead.length<32&&possibleOpening.some(opening=>
+                opening.startsWith(lead)||lead.startsWith(opening));
+            if(planningStart.test(body)||maybeRequest||partialLead){
+                return {text:'',reasoning:reasoning.join('\n\n').trim()};
+            }
         }
         if(!reasoning.length&&!tail)return {text:raw,reasoning:''};
         const text=!body||takeSceneHeader(body).body!==body?body:banner+body;
         return {text,reasoning:reasoning.join('\n\n').trim()};
     }
     function storyMessageText(message){
-        return message.role==='assistant'?splitStoryReply(message.text).text:message.text;
+        return message.role==='assistant'?splitStoryReply(MULTIVERSE_SCENE_CLOCK.sceneMessageText(message)).text:message.text;
+    }
+    function combineReasoning(provider,parsed){
+        const direct=provider?.trim()||'',inline=parsed?.trim()||'';
+        if(!inline||direct.includes(inline))return direct;
+        if(!direct||inline.includes(direct))return inline;
+        return direct+'\n\n'+inline;
     }
     function completionReasoning(message){
         const direct=completionContent(message?.reasoning_content)||completionContent(message?.reasoning)||
@@ -226,5 +250,5 @@ const MULTIVERSE_REPLY_PARSER = (() => {
         return '';
     }
 
-    return {cleanReplyEnd, completionContent, completionReasoning, readReplyStream, splitStoryReply, storyMessageText};
+    return {cleanReplyEnd, combineReasoning, completionContent, completionReasoning, readReplyStream, splitStoryReply, storyMessageText};
 })();

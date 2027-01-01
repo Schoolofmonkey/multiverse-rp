@@ -1389,12 +1389,21 @@ function scrollToBottom(force=true) {
             galleryFetch:(...args)=>galleryFetch(...args)
         });
 
+        const storyPeople=createStoryPeople({
+            activeThread, storyMessageText, takeSceneHeader:text=>takeSceneHeader(text),
+            fingerprint:m=>memoryCheckpointHash([m]), busy:()=>!!generatingThread,
+            connection:t=>storyChatConnection(t), maxContext:()=>config.maxContext,
+            postChat:(...args)=>postChat(...args), replyText:data=>splitStoryReply(memoryTextFromReply(data)).text,
+            saveState:()=>saveState()
+        });
         const {
             createChatBubble, paintChatMessageContent, renderChatMessage, displayChat, appendChatMessage,
             closeEditorForStoryChange
         }=createMultiverseChatView({
             state, activeThread, homeMake, safeUrl, setStatus, chatNearBottom, updateSendButtonMode,
             splitStoryReply, cleanReplyEnd, storyMessageText, applyRichText, copyMessage, zoomAvatar,
+            prepareSceneHistory:MULTIVERSE_SCENE_CLOCK.prepareSceneHistory,
+            sceneMessageText:MULTIVERSE_SCENE_CLOCK.sceneMessageText, combineReasoning:MULTIVERSE_REPLY_PARSER.combineReasoning,
             renderCastReply, castPartsText, storyCast, readCastParts, storyMediaRender, storyMediaClearObjectURLs,
             regenerateLast, deleteMessage, renderMemoryPanel,
             isGenerating:()=>!!generatingThread, saveState:()=>saveState(),
@@ -1403,10 +1412,10 @@ function scrollToBottom(force=true) {
             greetingInsertCard:(...args)=>greetingInsertCard(...args),
             rememberableMessage:m=>rememberableMessage(m),
             configureRememberButton:(...args)=>configureRememberButton(...args),
-            flagRememberedFacts:(...args)=>flagRememberedFacts(...args),
+            flagRememberedFacts:(t,m)=>{flagRememberedFacts(t,m);storyPeople.invalidate(t,m);},
             invalidateRollingMemory:(...args)=>invalidateRollingMemory(...args),
             refreshRememberButton:(...args)=>refreshRememberButton(...args),
-            onRememberMessage:button=>onRememberMessage(button)
+            onRememberMessage:button=>onRememberMessage(button), refreshPeople:()=>storyPeople.refresh()
         });
 
         // Deleting a dialogue turn rewinds the story from that point forward.
@@ -1421,6 +1430,7 @@ function scrollToBottom(force=true) {
             if(mediaOnly)thread.history.splice(index,1);
             else thread.history.splice(index);
             flagRememberedFacts(thread,removed);
+            storyPeople.invalidate(thread,removed);
             // A rolling summary may contain later events that must not survive rewinding.
             const affected=removed.find(m=>memoryCoverage(thread).has(m.mid));
             if(affected)invalidateRollingMemory(thread,affected.mid);
@@ -2243,6 +2253,7 @@ function scrollToBottom(force=true) {
         }=MULTIVERSE_SCENE_CLOCK;
         async function runStream(thread,text,{reply,regenerate=false,continuation=reply?.continuation===true}={}){
             if(generatingThread)return;
+            storyPeople.cancel();
             generatingThread=thread;
             updateSendButtonMode();
             const sendButton=document.getElementById('send-btn');
@@ -2268,6 +2279,7 @@ function scrollToBottom(force=true) {
                 const lastDialogue=promptThread.history.findLastIndex(message=>message.role==='user'||message.role==='assistant');
                 const priorHistory=!continuation&&promptThread.history[lastDialogue]?.role==='user'
                     ?promptThread.history.slice(0,lastDialogue):promptThread.history;
+                MULTIVERSE_SCENE_CLOCK.prepareSceneHistory(priorHistory);
                 const previousScene=sceneFromHistory(priorHistory,char?.scenario||'',storyMessageText);
                 if(!previousScene.date||sceneDayNumber(previousScene.date)){
                     previousScene.date=statedSceneDate(takeSceneHeader(promptThread.history[0]?.text||'').body)||
@@ -2337,7 +2349,7 @@ function scrollToBottom(force=true) {
                     const parsed=splitStoryReply(accumulated,force!==true);
                     if(force!==true&&!reasoningText&&!parsed.reasoning&&/\br1\b/i.test(connection.model||'')&&
                         !takeSceneHeader(parsed.text).fields.time)return;
-                    const reasoning=reasoningText.trim()||parsed.reasoning;
+                    const reasoning=MULTIVERSE_REPLY_PARSER.combineReasoning(reasoningText,parsed.reasoning);
                     const hasReply=parsed.text.trim()&&!partialHeader.test(parsed.text)&&!/^\s*\*{0,3}$/.test(parsed.text);
                     if(!hasReply&&!reasoning)return;
                     const result=hasReply?replyContent(parsed.text):{text:'…',parts:cast.length>1?[{text:'…'}]:undefined};
@@ -2378,15 +2390,15 @@ function scrollToBottom(force=true) {
                 }
                 flushStreamRender(true);
                 const parsed=splitStoryReply(accumulated);
-                const reasoning=reasoningText.trim()||parsed.reasoning;
+                const reasoning=MULTIVERSE_REPLY_PARSER.combineReasoning(reasoningText,parsed.reasoning);
                 const result=replyContent(parsed.text);
                 if(!result.body.trim()){
-                    failedReasoning=reasoningText.trim()||parsed.reasoning;
+                    failedReasoning=reasoning;
                     throw Error(finishReason==='length'?
                         'The model reached the output limit before writing a story reply. '+(usesNanoGPT(connection)?
                             'Lower reasoning effort in Story settings or increase Max Response Length under Sampling.':
                             'Increase Max Response Length under Sampling.'):
-                        'The model returned no story reply');
+                        reasoning?'The model returned only Thinking. Retry to get a story reply':'The model returned no story reply');
                 }
                 const missingEnd=doStream&&!streamComplete&&!finishReason;
                 if(regenerate&&missingEnd&&usesNanoGPT(connection))throw Error('The stream ended before the replacement reply finished');
@@ -2404,7 +2416,10 @@ function scrollToBottom(force=true) {
                     else delete reply.castParts;
                     delete reply.simState;
                     thread.updatedAt=replyActivityAt;
-                    if(reply.text!==originalText)flagRememberedFacts(thread,[reply]);
+                    if(reply.text!==originalText){
+                        flagRememberedFacts(thread,[reply]);
+                        storyPeople.invalidate(thread,[reply]);
+                    }
                     invalidateRollingMemory(thread,reply.mid);
                 }else{
                     const message={role:'assistant',text:result.text,mid:genId()};
@@ -2463,6 +2478,7 @@ function scrollToBottom(force=true) {
                 console.error(e);
             }
             finally{streamPainting=false;generatingThread=null;queueLiveStoryRefresh();sendButton.disabled=false;updateSendButtonMode();}
+            if(thread===activeThread())storyPeople.refresh(completed?thread:null);
             if(completed&&!reply)window.multiverseVoice?.onReply(thread,thread.history.at(-1));
             if(completed&&config.autoSummaries)summariseOlder(thread).catch(e=>console.error(e));
         }
@@ -2694,7 +2710,7 @@ function scrollToBottom(force=true) {
             const thread=activeThread();if(!thread||thread===generatingThread)return;
             if(!confirm('Permanently clear this story history and its summaries? Export a backup first.'))return;
             flagRememberedFacts(thread,thread.history);
-            thread.history=[];thread.memorySummaries=[];thread.memoryCheckpoints=[];await saveState();displayChat();renderMemoryPanel();
+            thread.history=[];delete thread.people;thread.memorySummaries=[];thread.memoryCheckpoints=[];await saveState();displayChat();renderMemoryPanel();
         };
         document.getElementById('user-input').onkeypress=e=>{if(window.innerWidth>800 && e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}};
 

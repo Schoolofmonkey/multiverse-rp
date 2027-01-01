@@ -73,7 +73,8 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
     function narratedDaybreak(narration){
         const firstLight=/(?:^|[.!?\n])\s*\**\s*(?:the )?(?:(?:first )?(?:(?:gray|grey|pale|faint|soft) )?light of dawn|dawn light|morning light)\s+(?:(?:starts?|begins?|started|began) to\s+)?(?:creeps?|crept|spills?|spilled|filters?|filtered)\b/i;
         const sunrise=/(?:^|[.!?\n])\s*\**\s*(?:the sun (?:rises|rose|is rising|comes up|came up)\b|(?:dawn|daybreak) (?:breaks|broke|arrives|arrived)(?=\s*(?:[,.!?*]|$)|\s+(?:at|over|through|across)\b))/i;
-        return firstLight.test(narration)||sunrise.test(narration);
+        const watching=/(?:^|[.!?,;*\n])\s*(?:(?:hours? pass(?:es|ed)?|time pass(?:es|ed)?)\s+(?:as|while)\s+)?(?:I|we|he|she|they)\s+(?:watch(?:es|ed)?|see(?:s)?|saw)\s+(?:the sun (?:rise|rising|come up)|the sunrise)\b/i;
+        return firstLight.test(narration)||sunrise.test(narration)||watching.test(narration);
     }
     function narratedSceneTime(text){
         const timeExpression=String.raw`(?:\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?|(?:[01]?\d|2[0-3]):[0-5]\d|(?:almost|nearly|just before|after|just after|past) midnight|late at night|late night|early morning|morning|afternoon|evening|night|noon|midnight)`;
@@ -217,13 +218,83 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         }
         const elapsed=elapsedSceneTime(text,{...scene,date:statedDate||scene.date});
         if(elapsed.time)return elapsed;
-        const stated=narrative.match(/(?:^|[\n.!?*]\s*)(?:it(?:’s|'s| is)(?: now)?|the time is)\s+(\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?)(?=\s|$|[,.!?*])/i);
+        const stated=narrative.match(/(?:^|[\n.!?*]\s*|[,;—–]\s*(?=(?:it['’]s|it is|the time is) now\b))(?:it(?:’s|'s| is)|the time is)(?: now)?\s+(\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?)(?=\s|$|[,.!?*])/i);
         const statedTime=sceneClockLabel(stated?.[1])||narratedSceneTime(text);
+        if(statedTime==='Dawn'&&sceneClockWindow(scene.time)[2]>=720){
+            return {time:'Dawn',date:statedDate||advanceSceneDate(scene.date||'Day 1',1)};
+        }
         if(statedTime)return {time:statedTime,date:statedDate};
         if(/\b(?:disappear(?:s|ed)?|vanish(?:es|ed)?|head(?:s|ed)?|drive(?:s|n)?|drove|walk(?:s|ed)?|step(?:s|ped)?)\s+into the night\b|(?:^|[\n.!?*]\s*)night (?:falls|has fallen)\b/i.test(narrative)){
             return {time:'Night',date:statedDate||scene.date};
         }
         return statedDate?{date:statedDate}:{};
+    }
+    // Older saves can carry the previous evening through a narrated sunrise.
+    // Project corrections for display and model context without rewriting saved
+    // messages, IDs, checkpoints or the exported transcript.
+    const recovered=new WeakMap();
+    function sceneMessageText(message){
+        const entry=recovered.get(message);
+        return entry&&entry.original===message.text?entry.text:message.text;
+    }
+    // A sequence of readings on a clock or phone is stronger evidence than
+    // the offset from an old evening header. Only use it in the recovered morning.
+    function morningReading(body){
+        const narration=sceneNarration(body);
+        const ticks=narration.match(/\b(?:clock|time) (?:ticks?|ticking) (?:past|by)[.:]\s*((?:\d{1,2}:[0-5]\d[.,]\s*){2,})/i);
+        if(!ticks)return '';
+        const readings=ticks[1].match(/\d{1,2}:[0-5]\d/g).map(sceneClockMinutes);
+        if(!readings.every((v,i)=>v>=240&&v<720&&(!i||v>readings[i-1])))return '';
+        const later=narration.slice(ticks.index+ticks[0].length);
+        const extra=/(?:^|\n)\s*\**Another half[- ]hour[.!]/i.test(later)?30:0;
+        return SCENE_TIME_FORMAT.format((readings.at(-1)+extra)*60000);
+    }
+    function prepareSceneHistory(history){
+        const dawn=sceneClockWindow('Dawn')[2];
+        let previous={},player='',staleClock;
+        for(const m of history){
+            if(typeof m?.text!=='string')continue;
+            if(m.role==='user'){player=m.text;continue;}
+            if(m.role!=='assistant')continue;
+            recovered.delete(m);
+            const {fields,body}=takeSceneHeader(m.text);
+            const cue=player&&(/(?:sun|dawn|daybreak|morning light|now\b)/i.test(player)||staleClock)
+                ?playerSceneTime(player,previous):{};
+            const statedNow=/\b(?:it['’]s|it is|the time is) now\b/i.test(player);
+            player='';
+            const minute=sceneClockMinutes(fields.time);
+            if(!fields.date||!Number.isFinite(minute)){staleClock=undefined;previous=fields;continue;}
+            if(cue.time==='Dawn'&&previous.date===fields.date&&cue.date&&cue.date!==fields.date&&
+                minute>=1080&&sceneClockWindow(previous.time)[2]>=1080){
+                staleClock={date:fields.date,nextDate:cue.date,minute,offset:minute-dawn};
+            }
+            let continuous=minute;
+            if(staleClock){
+                // The old evening clock can cross midnight before the saved
+                // headers catch up to the sunrise. Stop once they reach dawn.
+                const wraps=fields.date===staleClock.nextDate&&minute<dawn&&staleClock.minute>=1320;
+                if(wraps)continuous+=1440;
+                const oldEvening=fields.date===staleClock.date&&minute>=1080;
+                const matchesPlayer=sceneClockMinutes(cue.time)===minute&&(!cue.date||cue.date===fields.date);
+                if((!oldEvening&&!wraps)||continuous<staleClock.minute||matchesPlayer)staleClock=undefined;
+            }
+            const explicit=statedNow&&Number.isFinite(sceneClockMinutes(cue.time))&&cue.time!==fields.time&&
+                fields.time===previous.time&&fields.date===previous.date;
+            if(staleClock||explicit){
+                fields.date=cue.date||staleClock?.nextDate||fields.date;
+                if(staleClock){
+                    staleClock.minute=continuous;
+                    const reading=!cue.time&&morningReading(body);
+                    if(reading)staleClock.offset=continuous-sceneClockMinutes(reading);
+                    fields.time=SCENE_TIME_FORMAT.format((continuous-staleClock.offset)*60000);
+                }
+                fields.time=cue.time||fields.time;
+                const text=formatSceneHeader(fields)+(body?'\n\n'+body:'');
+                recovered.set(m,{original:m.text,text});
+                if(cue.time&&cue.time!=='Dawn')staleClock=undefined;
+            }
+            previous=fields;
+        }
     }
     function sceneHeaderReminder(previous,cue){
         const current={...previous,...cue,date:cue.date||previous.date};
@@ -323,7 +394,7 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
 
     return {
         SCENE_PROMPT_START, displaySceneClock, narratedSceneLocation, narratedSceneWeather,
-        openingStoryGreeting, playerSceneTime,
+        openingStoryGreeting, playerSceneTime, prepareSceneHistory, sceneMessageText,
         sceneClockStalled, sceneDayNumber, sceneFromHistory, sceneHeaderReminder,
         sceneNarration, sceneReplyText, statedSceneDate, takeSceneHeader
     };

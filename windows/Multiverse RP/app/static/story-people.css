@@ -1,0 +1,45 @@
+#story-context-bar #story-context-text,#story-context-bar #story-model-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#story-context-bar .people-trigger{margin-left:auto;flex:none;padding:5px 11px;border-radius:18px;border:1px solid var(--stroke);background:var(--surface);color:var(--accent);font-size:12px;font-weight:650;line-height:1.5;cursor:pointer}
+#story-context-bar .people-trigger:hover{background:var(--surface-hover)}
+#chat-window .people-name{cursor:help;text-decoration:underline dotted;text-decoration-thickness:1px;text-decoration-color:currentColor;text-underline-offset:3px}
+#chat-window .people-name:is(:hover,:focus-visible){background:var(--accent-soft);outline:1px solid currentColor;border-radius:3px}
+#chat-window .people-target{outline:2px solid var(--accent);outline-offset:4px;border-radius:12px}
+.people-panel,.people-tip{background:var(--bar,#202126);color:var(--ink,#fff);border:1px solid var(--stroke);border-radius:18px;font:14px/1.5 system-ui,sans-serif;box-shadow:0 18px 64px #0005;overflow-wrap:anywhere;text-align:left}
+.people-panel[open]{position:fixed;inset:0 0 0 auto;display:flex;flex-direction:column;width:min(430px,100%);height:100dvh;max-width:100%;max-height:100dvh;padding:0;margin:0;border-radius:18px 0 0 18px;overflow:hidden}
+.people-panel::backdrop{background:#02050a66}
+.people-panel [hidden],.people-tip[hidden],#story-context-bar .people-trigger[hidden]{display:none!important}
+.people-panel header,.people-panel footer,.people-panel .people-controls,.people-panel .people-row{display:flex;align-items:center;gap:8px}
+.people-panel header{padding:18px 18px 8px;font-size:20px}
+.people-panel strong{font-weight:650;flex:1}
+.people-panel button,.people-tip button{font:600 12px/1.45 system-ui;cursor:pointer;color:var(--accent);border-radius:9px;padding:7px 10px;background:var(--surface);border:1px solid var(--stroke);white-space:nowrap}
+.people-panel button:hover,.people-tip button:hover{background:var(--surface-hover)}
+.people-panel button:disabled{opacity:.55;cursor:default}
+.people-panel .people-close{font-size:22px;line-height:1;padding:5px 9px}
+.people-panel .people-tools{padding:8px 18px 14px;border-bottom:1px solid var(--stroke)}
+.people-panel :is(input:not([type=checkbox]),textarea){display:block;width:100%;font:inherit;background:var(--app-bg);border:1px solid var(--stroke);border-radius:10px;color:var(--ink);padding:10px 12px}
+.people-panel .people-controls{justify-content:space-between;margin:12px 0 5px;font-size:13px;flex-wrap:wrap}
+.people-panel input[type=checkbox]{accent-color:var(--accent-strong);vertical-align:middle;margin-right:4px;width:16px;height:16px}
+.people-panel small,.people-tip small{font-size:12px;color:var(--muted);display:block}
+.people-panel .people-status{font-size:12px;color:var(--accent);margin:8px 0 0}
+.people-panel .people-status:empty{display:none}
+.people-panel :is(.people-list,.people-editor){padding:16px 18px calc(18px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+.people-panel article{border:1px solid var(--stroke);background:var(--surface);border-radius:14px;margin:0 0 12px;padding:12px 14px}
+.people-panel article strong,.people-tip strong{font-size:16px}
+.people-panel article button{padding:4px 7px}
+.people-panel article p,.people-tip p{margin:6px 0 10px}
+.people-panel footer{flex-wrap:wrap}
+.people-panel footer small{margin-right:auto}
+.people-panel summary{cursor:pointer;padding:8px 0}
+.people-panel .people-editor label{display:block;margin:0 0 12px}
+.people-panel .people-editor small{margin:0 0 16px}
+.people-panel textarea{min-height:110px;resize:vertical}
+.people-panel .people-editor footer{justify-content:flex-end;margin-top:18px}
+.people-panel .people-save{color:white;background:var(--accent-strong)}
+.people-tip{position:fixed;z-index:10000;width:min(328px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px 16px;white-space:normal}
+.people-tip button{margin-top:9px}
+@media(max-width:800px){
+ #story-context-bar{gap:6px;margin-top:3px!important;min-height:34px}
+ #story-context-bar .people-trigger{font-size:11px;padding:6px 9px}
+ .people-panel[open]{border-radius:0}
+ .people-panel input:not([type=checkbox]),.people-panel textarea{font-size:16px}
+}

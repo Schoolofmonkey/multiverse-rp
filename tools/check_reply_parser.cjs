@@ -66,6 +66,29 @@ for (const story of ['The player is on the field. I need to respond as quickly a
     }
 }
 const plan = 'The user is asking a question. I need to respond as Mari.';
+const notes='He wants her silent. Per the instruction, I should wait. But the user says to speak.\nLet me craft the scene without writing for the player.';
+for(const start of ['',header]){
+    check(start+notes,'',notes);
+    for(let i=1;i<=notes.length;i++){
+        const partial=parser.splitStoryReply(start+notes.slice(0,i),true);
+        assert.equal(partial.text,'');
+    }
+    check(start+notes+'\n'+header+'She smiles.',header+'She smiles.',notes);
+    assert.equal(parser.storyMessageText({role:'assistant',text:start+notes}),'');
+}
+assert.equal(parser.combineReasoning('Provider notes.',notes),'Provider notes.\n\n'+notes);
+assert.equal(parser.combineReasoning(notes,notes),notes);
+check('He wants her to stay. She goes home.','He wants her to stay. She goes home.');
+for(const line of [
+    'He wants her to stay, so he pours another cup of coffee and leans against the counter.',
+    'She wants him to take the letter with him before the rain sets in, but he leaves it on the sill.',
+    'They want to know what happened. She takes off her muddy boots and quietly sits with them by the fireplace.',
+]){
+    for(const start of ['',header])check(start+line,start+line,'',true);
+}
+const spoken='She says, "Let me write the scene the user wants."';
+check(spoken,spoken);
+check('Let me write the scene for the play.','Let me write the scene for the play.');
 check(plan, '', plan);
 check(plan+'\n'+header+'Mari waves.', header+'Mari waves.', plan);
 check('We need to write the next assistant response.', '', 'We need to write the next assistant response.');

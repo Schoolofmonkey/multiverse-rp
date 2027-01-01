@@ -1,3 +1,24 @@
+# Multiverse RP v64.8
+
+## People in a story
+
+- Open **People** to see who has appeared in the story, follow links to their mentions, and edit descriptions or merge aliases. Highlighted names in chat show a short description on hover or tap.
+- **Update now** fills missing descriptions using the story’s model. Automatic updates can be turned off in the panel. Model updates use additional tokens.
+- People notes and source links travel with story exports. Manual notes remain available if dialogue indexing fails.
+
+## Scene clock and Thinking
+
+- The clock follows sunrise across midnight and picks up explicit times in player narration. Older replies with stale headers can display the recovered timeline. Editing an earlier reply refreshes affected clocks.
+- Model planning stays in **Thinking**. A planning-only response can be retried, and ordinary narration can appear while the reply streams.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the updated frontend. Update `index.html` and the entire `static` directory together using the install guide in the ZIP.
+- **Windows Portable** includes the updated frontend and local server. Close the old server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. The launcher is unchanged. Update the server and reload the app to use the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.7
 
 ## Frontend maintenance and reply handling

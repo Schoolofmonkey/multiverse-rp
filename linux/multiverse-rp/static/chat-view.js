@@ -2,8 +2,9 @@
 function createMultiverseChatView({
     state, activeThread, homeMake, safeUrl, setStatus, chatNearBottom, updateSendButtonMode,
     splitStoryReply, cleanReplyEnd, storyMessageText, applyRichText, copyMessage, zoomAvatar,
+    prepareSceneHistory, sceneMessageText, combineReasoning,
     renderCastReply, castPartsText, storyCast, readCastParts, storyMediaRender, storyMediaClearObjectURLs,
-    regenerateLast, deleteMessage, renderMemoryPanel,
+    regenerateLast, deleteMessage, renderMemoryPanel, refreshPeople=()=>{},
     isGenerating, saveState, displaySceneClock, takeSceneHeader, expressionApplyToImage, greetingInsertCard,
     rememberableMessage, configureRememberButton, flagRememberedFacts, invalidateRollingMemory,
     refreshRememberButton, onRememberMessage
@@ -17,9 +18,9 @@ function createMultiverseChatView({
         return homeMake('div',`message-bubble p-4 rounded-2xl shadow-sm ${isUser ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-none'}`);
     }
     function paintChatMessageContent(host,thread,m){
-        const parsed=m.role==='assistant'?splitStoryReply(m.text):{text:m.text,reasoning:''};
-        const text=m.role==='assistant'?displaySceneClock(parsed.text):parsed.text;
-        const reasoning=m.role==='assistant'&&((typeof m.reasoning==='string'&&m.reasoning.trim())||parsed.reasoning.trim());
+        const parsed=m.role==='assistant'?splitStoryReply(sceneMessageText(m)):{text:m.text,reasoning:''};
+        const reasoning=m.role==='assistant'&&combineReasoning(typeof m.reasoning==='string'?m.reasoning:'',parsed.reasoning);
+        const text=m.role==='assistant'?displaySceneClock(parsed.text)||(reasoning?'No story reply. Regenerate to try again.':''):parsed.text;
         let thinking=host.querySelector(':scope > .chat-reasoning');
         if(reasoning){
             if(!thinking){
@@ -184,10 +185,22 @@ function createMultiverseChatView({
         closeReplyEditor();
         if(text===initialValue)return;
 
+        const laterMessages=thread.history.slice(thread.history.indexOf(message)+1);
+        const previousDisplay=laterMessages.map(sceneMessageText);
         const wasCast=Array.isArray(message.castParts)&&message.castParts.length;
         const oldReply=splitStoryReply(message.text);
-        if(oldReply.reasoning&&!message.reasoning)message.reasoning=oldReply.reasoning;
+        if(oldReply.reasoning)message.reasoning=combineReasoning(message.reasoning,oldReply.reasoning);
         message.text=text;
+        if(!wasCast){
+            // An edit to the prose should preserve the timestamp used to
+            // recover the clock for the rest of this saved scene.
+            const header=value=>value.slice(0,value.length-takeSceneHeader(value).body.length).trimEnd();
+            const storedHeader=header(originalText),shownHeader=header(initialValue);
+            if(storedHeader&&shownHeader&&shownHeader!==storedHeader&&header(text)===shownHeader){
+                const {body}=takeSceneHeader(text);
+                message.text=storedHeader+(body?'\n\n'+body:'');
+            }
+        }
         if(wasCast){
             const {body}=takeSceneHeader(text);
             const cards=storyCast(thread);
@@ -200,10 +213,14 @@ function createMultiverseChatView({
         }
         flagRememberedFacts(thread,[message]);
         invalidateRollingMemory(thread,message.mid);
+        prepareSceneHistory(thread.history);
+        const clockChanged=laterMessages.some((item,index)=>sceneMessageText(item)!==previousDisplay[index]);
         const bubble=document.querySelector(`#chat-window .message-bubble[data-message-id="${CSS.escape(message.mid)}"]`);
-        if(bubble&&!wasCast){
-            applyRichText(bubble,text);
+        const content=bubble?.closest('.chat-message-content');
+        if(content&&!wasCast&&!clockChanged){
+            paintChatMessageContent(content,thread,message);
             refreshRememberButton(thread,message.mid);
+            refreshPeople();
         }else{
             displayChat({preserveScroll:true});
         }
@@ -228,7 +245,7 @@ function createMultiverseChatView({
         const win = document.getElementById('chat-window');
         if(!win || win.dataset.delegated) return;
         win.dataset.delegated = '1';
-        for(const event of ['wheel','touchstart','pointerdown','keydown']){
+        for(const event of ['wheel','touchstart','pointerdown','keydown','people-jump']){
             win.addEventListener(event,()=>{++chatScrollVersion;},{passive:true});
         }
         win.addEventListener('click', (e) => {
@@ -267,7 +284,8 @@ function createMultiverseChatView({
         const wasAtBottom=preserveScroll&&chatNearBottom(win);
         storyMediaClearObjectURLs();
         const thread=state.threads.find(t=>t.id===state.activeThreadId);
-        if(!thread){win.replaceChildren();return;}
+        if(!thread){win.replaceChildren();refreshPeople();return;}
+        prepareSceneHistory(thread.history);
         const stage=document.createElement('div');
         thread.history.forEach((m,index)=>renderChatMessage(stage,thread,m,index));
         win.replaceChildren(...stage.childNodes);
@@ -292,6 +310,7 @@ function createMultiverseChatView({
             setTimeout(align,250);
             setTimeout(align,900);
         }
+        refreshPeople();
         updateSendButtonMode();
     }
     // Incremental path for the common turns (you sent a message / a reply finished): render only the
@@ -309,6 +328,7 @@ function createMultiverseChatView({
         const wasNearBottom = win.scrollHeight - win.clientHeight - win.scrollTop < 200;
         renderChatMessage(win, thread, thread.history[expected - 1], expected - 1);
         if(wasNearBottom) win.scrollTop = win.scrollHeight;
+        refreshPeople();
         updateSendButtonMode();
     }
 
