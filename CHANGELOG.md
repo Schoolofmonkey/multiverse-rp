@@ -1,3 +1,26 @@
+# Multiverse RP v64.9
+
+## Chat, memory and character creation
+
+- The scene clock carries late-night replies across midnight into the early morning.
+- The character creator keeps an opener's narration point of view ahead of example dialogue and shares the prompt budget between the remaining fields.
+- Semantic recall removes model reasoning while preserving literal tags inside quoted dialogue and Markdown code. Shared tests check the JavaScript reply parser and Python recall indexer against the same examples.
+- The People panel recognises additional reasoning-only response formats and keeps source references consistent when importing a story.
+
+## Server and restore
+
+- Windows Portable restricts access to its local story and Gallery endpoints to its own origin.
+- Linux Gallery loads its configured trusted LAN origin on startup. The restore helper can retain an existing Gallery service unit and supports Nginx installations.
+- Provider relays recognise streaming replies from endpoints that send unexpected content types.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the frontend and backend. Update the web files together and follow the included install guide.
+- **Windows Portable** includes the frontend and local server. Close the old server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. The launcher is unchanged. Update the server and reload the app to use the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.8
 
 ## People in a story

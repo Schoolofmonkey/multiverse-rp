@@ -46,8 +46,14 @@ def _fastembed_import():
 
 
 _THINK_BLOCK_RE = re.compile(r'<(think|thinking|reasoning|analysis)\b[^>]*>[\s\S]*?</\1\s*>', re.IGNORECASE)
+# Ported from reply-parser.js REPLY_LITERALS so code-fence/backtick runs and quoted
+# spans match identically (e.g. `` opens/closes only on ``, 5'10" and Mara's do not start spans).
 _QUOTED_LITERAL_RE = re.compile(
-    r'`[^`\r\n]*`|(?<!\d)"(?:\\.|[^"\\\r\n])*"|“[^”\r\n]*”|(?<!\w)\'(?:\\.|[^\'\\\r\n])*\'|(?<!\w)‘[^’\r\n]*’'
+    r'(?<!`)(`+)(?!`)[\s\S]*?(?:(?<!`)\1(?!`)|$)'
+    r'|(?<!\d)"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)'
+    r'|“[^”]*(?:”|$)'
+    r'|‘[^’\r\n]*(?:’|$)'
+    r'|(?<!\w)\'(?:\\.|[^\'\\\r\n])*(?:\'|\\?$)'
 )
 _SCENE_HEADER_RE = re.compile(r'^\s*\*{0,3}\[\s*(?:🕰️?|⏰|🕒)[^\]\r\n]{0,320}\]\*{0,3}\s*', re.UNICODE)
 

@@ -71,8 +71,13 @@ async function testRecall(){
         ...Array.from({length:16},(_,i)=>({mid:'pad'+i,role:i%2?'assistant':'user',text:'Filler line '+i}))
     ];
     let thinkAccepted;
+    const clockSrc=readFileSync(resolve(__dirname,'../linux/multiverse-rp/static/scene-clock.js'),'utf8');
+    const parserSrc=readFileSync(resolve(__dirname,'../linux/multiverse-rp/static/reply-parser.js'),'utf8');
+    const replyClock=runInNewContext(clockSrc+'\nMULTIVERSE_SCENE_CLOCK',{});
+    const replyParser=runInNewContext(parserSrc+'\nMULTIVERSE_REPLY_PARSER',{MULTIVERSE_SCENE_CLOCK:replyClock});
     const thinkRecall=factories['semantic-recall']({
         safeGet:()=>null,semanticRecallBudget:()=>700,activeThread:()=>null,
+        storyMessageText:m=>replyParser.storyMessageText(m),
         galleryFetch:async()=>({matches:[
             {mid:'u1',position:0,role:'user',text:'Keep the key safe.'},
             {mid:'a1',position:1,role:'assistant',text:'secret plan'},

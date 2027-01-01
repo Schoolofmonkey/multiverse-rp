@@ -72,19 +72,8 @@ function createMultiverseSemanticRecall({
             if(!match||seen.has(match.mid)||!Number.isInteger(match.position)||typeof match.text!=='string'||!match.text.trim())continue;
             const current=thread.history[match.position];
             if(!current||current.mid!==match.mid||current.role!==match.role||!['user','assistant'].includes(current.role))continue;
-            const rawVisible=typeof storyMessageText==='function'?storyMessageText(current):String(current.text||'');
-            const sourceText=String(rawVisible||'');
-            let visibleText=sourceText;
-            if(sourceText.includes('<')){
-                const masked=sourceText.replace(/`[^`\r\n]*`|(?<!\d)"(?:\\.|[^"\\\r\n])*"|“[^”\r\n]*”|(?<![\p{L}\p{N}])'(?:\\.|[^'\\\r\n])*'|(?<![\p{L}\p{N}])‘[^’\r\n]*’/gu,span=>span.replaceAll('<',' '));
-                const spans=Array.from(masked.matchAll(/<(think|thinking|reasoning|analysis)\b[^>]*>[\s\S]*?<\/\1\s*>/gi),m=>[m.index,m.index+m[0].length]);
-                if(spans.length){
-                    let out='',cursor=0;
-                    for(const [start,end] of spans){out+=sourceText.slice(cursor,start);cursor=end;}
-                    visibleText=out+sourceText.slice(cursor);
-                }
-            }
-            if(!visibleText.trim().includes(match.text))continue;
+            const visibleText=typeof storyMessageText==='function'?storyMessageText(current):String(current.text||'');
+            if(!String(visibleText||'').trim().includes(match.text))continue;
             const line=`[Older ${match.role} message, original position ${match.position+1}] ${match.text.slice(0,1400)}`;
             accepted.push({line,mid:match.mid,score:match.score});
             seen.add(match.mid);
