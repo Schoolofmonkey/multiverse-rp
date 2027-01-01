@@ -303,7 +303,7 @@ def update_shared_preferences(current, request):
     return preferences
 
 
-def make_handler(root: Path, key: str, settings_path: Path):
+def make_handler(root: Path, key: str, settings_path: Path, *, allow_cors: bool = True, request_guard=None):
     settings_lock = threading.Lock()
 
     def read_settings():
@@ -351,10 +351,11 @@ def make_handler(root: Path, key: str, settings_path: Path):
             self.send_response(code)
             self.send_header('Content-Type', mime)
             self.send_header('Content-Length', str(len(body)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.send_header('Access-Control-Allow-Headers', 'X-Gallery-Token, X-File-Name, Content-Type, Range, If-None-Match')
-            self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-            self.send_header('Access-Control-Expose-Headers', 'ETag, Content-Range, Accept-Ranges, Content-Length')
+            if allow_cors:
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.send_header('Access-Control-Allow-Headers', 'X-Gallery-Token, X-File-Name, Content-Type, Range, If-None-Match')
+                self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
+                self.send_header('Access-Control-Expose-Headers', 'ETag, Content-Range, Accept-Ranges, Content-Length')
             self.send_header('Cache-Control', cache)
             self.send_header('X-Content-Type-Options', 'nosniff')
             for name, value in extra.items():
@@ -374,7 +375,8 @@ def make_handler(root: Path, key: str, settings_path: Path):
                 self.send_response(304)
                 self.send_header('ETag', etag)
                 self.send_header('Cache-Control', cache)
-                self.send_header('Access-Control-Allow-Origin', '*')
+                if allow_cors:
+                    self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 return
             size = st.st_size
@@ -382,7 +384,8 @@ def make_handler(root: Path, key: str, settings_path: Path):
             if rng is False:
                 self.send_response(416)
                 self.send_header('Content-Range', 'bytes */%d' % size)
-                self.send_header('Access-Control-Allow-Origin', '*')
+                if allow_cors:
+                    self.send_header('Access-Control-Allow-Origin', '*')
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
@@ -396,8 +399,9 @@ def make_handler(root: Path, key: str, settings_path: Path):
                 self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, size))
             self.send_header('ETag', etag)
             self.send_header('Cache-Control', cache)
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.send_header('Access-Control-Expose-Headers', 'ETag, Content-Range, Accept-Ranges, Content-Length')
+            if allow_cors:
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.send_header('Access-Control-Expose-Headers', 'ETag, Content-Range, Accept-Ranges, Content-Length')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.end_headers()
             if self.command == 'HEAD':
@@ -422,6 +426,9 @@ def make_handler(root: Path, key: str, settings_path: Path):
             self.as_json(code, {'error': msg})
 
         def authorized(self):
+            if request_guard is not None and not request_guard(self):
+                self.error(403, 'Cross-origin request denied')
+                return False
             if not secrets.compare_digest(self.headers.get('X-Gallery-Token', ''), key):
                 self.error(401, 'Incorrect gallery access key')
                 return False

@@ -278,7 +278,7 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
                 const matchesPlayer=sceneClockMinutes(cue.time)===minute&&(!cue.date||cue.date===fields.date);
                 if((!oldEvening&&!wraps)||continuous<staleClock.minute||matchesPlayer)staleClock=undefined;
             }
-            const explicit=statedNow&&Number.isFinite(sceneClockMinutes(cue.time))&&cue.time!==fields.time&&
+            const explicit=statedNow&&Number.isFinite(sceneClockMinutes(cue.time))&&sceneClockMinutes(cue.time)!==minute&&
                 fields.time===previous.time&&fields.date===previous.date;
             if(staleClock||explicit){
                 fields.date=cue.date||staleClock?.nextDate||fields.date;
@@ -365,7 +365,7 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         const [dawnStart,dawnEnd]=sceneClockWindow('Dawn');
         const overnightDawn=before>=12*60&&after>=dawnStart&&after<=dawnEnd&&
             (narratedTime==='Dawn'||cue.time==='Dawn'||narratedDaybreak(sceneNarration(storyText)));
-        if(!cue.date&&!elapsed.date&&previousDate&&scene.date===previousDate&&((before>=22*60&&after<2*60)||overnightDawn)){
+        if(!cue.date&&!elapsed.date&&previousDate&&scene.date===previousDate&&((before>=22*60&&after<6*60)||overnightDawn)){
             scene.date=advanceSceneDate(previousDate,1);
         }
         if(cue.time===undefined&&scene.date===previousDate&&after<before)scene.time=previous.time;

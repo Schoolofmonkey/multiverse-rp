@@ -155,8 +155,11 @@ def thumbnail_path(source: Path, cache_dir: Path, width: int):
                 else:
                     im = im.convert('RGB')
             tmp = cache_dir / ('.tmp-' + uuid.uuid4().hex + '.jpg')
-            im.save(tmp, 'JPEG', quality=82, optimize=True, progressive=True)
-            os.replace(tmp, out)
+            try:
+                im.save(tmp, 'JPEG', quality=82, optimize=True, progressive=True)
+                os.replace(tmp, out)
+            finally:
+                tmp.unlink(missing_ok=True)
         return out
     except Exception as ex:                          # corrupt/huge/unsupported image: fall back to original
         print('[gallery] thumbnail skipped:', ex, flush=True)
@@ -533,8 +536,24 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                 self.send_header('X-Content-Type-Options', 'nosniff')
                 self.end_headers()
                 seen = revision_unknown
+                last_stat = None
                 while True:
                     with story_changes:
+                        try:
+                            st = story_path.stat()
+                            current_stat = (st.st_mtime_ns, st.st_size)
+                        except FileNotFoundError:
+                            current_stat = None
+                        except OSError:
+                            current_stat = last_stat
+                        if last_stat is not None and current_stat != last_stat:
+                            try:
+                                latest_revision = saved_story_etag(story_path)
+                            except FileNotFoundError:
+                                latest_revision = None
+                            except OSError:
+                                pass
+                        last_stat = current_stat
                         changed = story_changes.wait_for(lambda: latest_revision != seen, timeout=20)
                         if changed:
                             seen = latest_revision
@@ -890,7 +909,8 @@ def make_handler(root: Path, key: str, settings_path: Path, trusted_origin: str 
                             remaining -= len(chunk)
                     os.chmod(archive, 0o600)
                     info = validate_backup(archive)
-                    result = {'staged': True, 'command': 'sudo bash /var/www/html/restore-multiverse.sh ' + str(archive), **info}
+                    helper = Path(__file__).resolve().parent / 'restore-multiverse.sh'
+                    result = {'staged': True, 'command': f'sudo bash {helper} {archive}', **info}
                     archive = None
                     return self.as_json(200, result)
                 except (OSError, ValueError, KeyError, zipfile.BadZipFile) as ex:
@@ -1097,6 +1117,7 @@ def main():
     parser.add_argument('--data',default='/var/www/html/char',help='Gallery image root (default: /var/www/html/char)')
     parser.add_argument('--key-file',default='/var/lib/multiverse-rp/gallery_access_key',help='Private gallery access key path, outside the web root')
     parser.add_argument('--settings-file',default='/var/lib/multiverse-rp/connection_settings.json',help='Private connection and API settings path')
+    parser.add_argument('--trusted-lan-origin-file',default=None,help='Optional file containing one trusted LAN frontend origin')
     args=parser.parse_args()
     root=Path(args.data).expanduser().resolve()
     root.mkdir(mode=0o750,parents=True,exist_ok=True)
@@ -1112,7 +1133,11 @@ def main():
     print('Storage:',root,flush=True)
     # Key is retrieved securely with: sudo cat /var/lib/multiverse-rp/gallery_access_key
     settings_path = Path(args.settings_file).expanduser()
-    server=ThreadingHTTPServer((args.host,args.port),make_handler(root,token,settings_path))
+    origin_file = Path(args.trusted_lan_origin_file).expanduser() if args.trusted_lan_origin_file else settings_path.parent / 'trusted_lan_origin'
+    trusted_origin = read_trusted_lan_origin(origin_file)
+    if trusted_origin:
+        print('Trusted LAN origin:', trusted_origin, flush=True)
+    server=ThreadingHTTPServer((args.host,args.port),make_handler(root,token,settings_path,trusted_origin))
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:server.server_close()

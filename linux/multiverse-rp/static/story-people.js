@@ -66,6 +66,7 @@ function createStoryPeople(options){
             const last=rendered.get(bubble);
             if(last?.signature===signature&&last.first===bubble.firstChild)continue;
             for(const mark of bubble.querySelectorAll('.people-name'))mark.replaceWith(mark.textContent);
+            bubble.normalize();
             if(matcher){
                 const walker=document.createTreeWalker(bubble,NodeFilter.SHOW_TEXT);
                 const nodes=[];

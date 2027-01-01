@@ -49,7 +49,7 @@ const MULTIVERSE_SAMPLING_RULES = (() => {
         return Number(num.toFixed(3));
     }
 
-    function samplerWithPreset(preset,old){
+    function samplerWithPreset(preset,old,model){
         const s=freshSampler();s.preset=preset;
         if(preset==='balanced'||preset==='creative'||preset==='precise'){
             s.enabled.temperature=true;s.enabled.top_p=true;
@@ -61,7 +61,8 @@ const MULTIVERSE_SAMPLING_RULES = (() => {
                 s.enabled[key]=true;s.values[key]=value;
             }
         }
-        if(preset!=='default'&&RP_REASONING_EFFORTS.has(old.reasoningEffort))s.reasoningEffort=old.reasoningEffort;
+        const effort=validReasoningEffort(old.reasoningEffort,model);
+        if(preset!=='default'&&effort)s.reasoningEffort=effort;
         s.stream=old.stream!==false;
         s.advancedApi=old.advancedApi===true;
         s.promptCaching=old.promptCaching===true;

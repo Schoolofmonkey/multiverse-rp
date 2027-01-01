@@ -9,7 +9,9 @@
     const dialog=document.getElementById('character-creator');
     const status=get('status'), draft=get('draft'), brief=get('brief'), preview=get('portrait-preview');
     const portraitStatus=get('portrait-status'), responsePanel=get('response'), responseText=get('response-text');
-    const mainPromptDirection='Write system_prompt as 2–5 short instructions specific to playing this character. Use their distinctive voice and behavior, and preserve any established boundaries on what they know or reveal. Leave the player’s choices to the player and let the story settings control pacing and format.';
+    const povFields=['first_mes','mes_example','system_prompt'];
+    const povDirection='Keep narration POV consistent across first_mes, mes_example, and system_prompt. Judge narration only and ignore pronouns inside quoted dialogue. Treat pronoun-free third-person narration using a character’s name (for example, "Mara puts the dish down.") as third person. When regenerating a field, use the kept fields in this order: first_mes, mes_example, system_prompt. Skip any field with no clear narration POV, including dialogue-only text. If no kept field determines POV, follow the brief and default to third person when unspecified.';
+    const mainPromptDirection='Write system_prompt as 2–5 short instructions specific to playing this character. State the narration POV established by those rules. Use their distinctive voice and behavior, and preserve any established boundaries on what they know or reveal. Leave the player’s choices to the player and let the story settings control pacing and format.';
     const jsonDirection='Use valid JSON with escaped double quotes and newline characters inside strings. Output the object by itself.';
     const inputs={};
     const briefKey='multiverse_character_creator_brief_v1';
@@ -105,12 +107,60 @@
         }
         return null;
     }
+    function fieldNarrationPov(text,characterName=''){
+        const narration=String(text||'').replace(/"[^"\n]*"|“[^”\n]*”/g,' ');
+        if(!narration.trim())return '';
+        const first=(narration.match(/\b(?:I|me|my|mine|myself)\b/gi)||[]).length;
+        const second=(narration.match(/\b(?:you|your|yours|yourself)\b/gi)||[]).length;
+        const third=(narration.match(/\b(?:he|him|his|she|her|hers|they|them|their)\b/gi)||[]).length;
+        if(first>second&&first>third&&first>=2)return 'first-person (I/my)';
+        if(second>first&&second>third&&second>=2)return 'second-person (you/your)';
+        if(third>first&&third>second&&third>=2)return 'third-person (he/she/they)';
+        const firstName=String(characterName||'').trim().split(/\s+/)[0];
+        if(firstName.length>=2){
+            const escaped=firstName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+            const namedAction=new RegExp('(?:^|[.!?*\\n]\\s*)'+escaped+'\\s+(?:is|was|has|had|does|did|goes|says|asks|puts|sets|walks|steps|leans|turns|looks|smiles|frowns|laughs|sighs|nods|shakes|opens|closes|takes|picks|pulls|pushes|sits|stands|moves|speaks|mutters|whispers|replies|watches|waits|crosses|folds|reaches|glances|blinks|stares|grabs|holds|gives|brings|leaves|enters|exits|stops|starts|begins|continues|finishes|[a-z]{3,}(?:s|ed))\\b','i');
+            if(namedAction.test(narration))return 'third-person (he/she/they)';
+        }
+        // Recognize pronoun-free third-person narration using a capitalized proper name + verb.
+        const properAction=/(?:^|[.!?\n*]\s*)(?!(?:The|This|That|These|Those|There|Here|When|While|After|Before|Then|Soon|Later|Still|Just|Even|Only|Every|Some|Many|Most|Nothing|Nobody|Someone|Everyone|Yes|No|Okay|Well|Please|Maybe|Never|Always)\b)\p{Lu}[\p{L}\p{M}'’-]{1,}\s+(?:is|was|has|had|does|did|goes|says|asks|puts|sets|walks|steps|leans|turns|looks|smiles|frowns|laughs|sighs|nods|shakes|opens|closes|takes|picks|pulls|pushes|sits|stands|moves|speaks|mutters|whispers|replies|watches|waits|crosses|folds|reaches|glances|blinks|stares|grabs|holds|gives|brings|leaves|enters|exits|stops|starts|begins|continues|finishes)\b/u;
+        if(properAction.test(narration))return 'third-person (he/she/they)';
+        return '';
+    }
+    function detectNarrationPov(existing,only){
+        for(const key of povFields){
+            if(key===only)continue;
+            const found=fieldNarrationPov(existing?.[key],existing?.name);
+            if(found)return found;
+        }
+        return '';
+    }
     async function requestDraft(system,request,output,signal,only){
         if(request.existing){
+            const kept={...request.existing};
+            if(only)delete kept[only];
+            let entries=Object.entries(kept);
+            if(povFields.includes(only)){
+                entries=[
+                    ...povFields.filter(key=>Object.hasOwn(kept,key)).map(key=>[key,kept[key]]),
+                    ...Object.entries(kept).filter(([key])=>!povFields.includes(key))
+                ];
+            }
+            request={...request,existing:Object.fromEntries(entries)};
             let budget=config.maxContext-output-msgTokens({content:system})-msgTokens({content:request.brief||''})-512;
-            for(const [key,value] of Object.entries(request.existing)){
-                const cap=Math.max(0,Math.min(value.length,budget*2));
-                request.existing[key]=value.slice(0,cap);
+            let pendingPov=povFields.includes(only)?entries.filter(([key,value])=>value&&povFields.includes(key)).length:0;
+            for(const [key,value] of entries){
+                const fieldBudget=pendingPov>1?Math.floor(budget/pendingPov):budget;
+                if(pendingPov&&value&&povFields.includes(key))pendingPov--;
+                const cap=Math.max(0,Math.min(value.length,fieldBudget*2));
+                if(povFields.includes(only)&&(key==='first_mes'||key==='mes_example')&&value.length>cap&&cap>=256){
+                    const separator='\n\n[… excerpt omitted …]\n\n';
+                    const headSize=Math.floor((cap-separator.length)*2/3);
+                    const tailSize=cap-separator.length-headSize;
+                    request.existing[key]=value.slice(0,headSize)+separator+value.slice(-tailSize);
+                }else{
+                    request.existing[key]=value.slice(0,cap);
+                }
                 budget-=msgTokens({content:request.existing[key]});
             }
         }
@@ -130,16 +180,19 @@
             const format=only
                 ?'Return a JSON object containing only the "'+only+'" property. Its value must be '+(['pinned_facts','tags'].includes(only)?'an array of strings.':'a string.')
                 :'Return a JSON object with fields name, description, personality, system_prompt (required nonempty string), scenario, first_mes, mes_example, pinned_facts (array of durable single-line facts), and tags (array).';
+            const existing=only?currentFields():null;
+            const povHint=existing&&povFields.includes(only)?detectNarrationPov(existing,only):'';
+            const povHintText=povHint?' Keep narration outside quoted dialogue in '+povHint+'.':'';
             const promptDirection=!only||only==='system_prompt'?' '+mainPromptDirection:'';
             const system=[
                 'Draft an editable original roleplay character card from the user’s brief. Preserve all explicit requirements. Give the character a concrete physical description, distinct voice, believable motives and boundaries.',
                 'Use lasting physical traits in the appearance description and durable facts in the pins.',
                 'Establish the character’s visible starting outfit in the opening message (first_mes) with a brief visual detail or action. Follow any starting wardrobe already specified in the brief or opening setup. Treat clothing and removable accessories as current scene details that can change as the story progresses.',
                 'Write the opening without deciding the player’s words or actions. Keep the character’s private knowledge and the player’s knowledge distinct.',
-                format+promptDirection,jsonDirection
+                (!only||povFields.includes(only)?povDirection:'')+povHintText,format+promptDirection,jsonDirection
             ].join(' ');
             const base={brief:brief.value.trim(),field:only||undefined};
-            const request=only?{...base,existing:currentFields()}:base;
+            const request=only?{...base,existing}:base;
             const {cleaned,result,choice}=await requestDraft(system,request,output,signal,only);
             if(signal.aborted)return;
             if(!result){
@@ -342,7 +395,9 @@
         editorButton.disabled=true;
         editorStatus.textContent='Drafting Main Prompt…';
         try{
-            const system='Draft only the Main Prompt for this existing roleplay character card. '+mainPromptDirection+
+            const povHint=detectNarrationPov(existing,'system_prompt');
+            const system='Draft only the Main Prompt for this existing roleplay character card. '+povDirection+
+                (povHint?' Keep narration outside quoted dialogue in '+povHint+'.':'')+' '+mainPromptDirection+
                 ' Return a JSON object with only the nonempty system_prompt string. '+jsonDirection;
             const output=Math.min(1800,Math.floor(config.maxContext/2));
             const {result}=await requestDraft(system,{field:'system_prompt',existing},output,controller.signal,'system_prompt');

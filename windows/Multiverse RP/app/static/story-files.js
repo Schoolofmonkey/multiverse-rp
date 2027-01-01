@@ -69,8 +69,9 @@ function createMultiverseStoryFiles({
             const p=story.people,mid=id=>sourceToNewMessage.get(id)?.mid;
             const summaries=(Array.isArray(p.summaries)?p.summaries:[]).filter(s=>s&&mid(s.mid))
                 .map(s=>({name:s.name,note:s.note,stamp:s.stamp,mid:mid(s.mid)}));
+            const through=mid(p.through);
             imported.people={auto:p.auto!==false,edits:Array.isArray(p.edits)?p.edits:[],summaries,
-                through:mid(p.through),stamp:p.stamp};
+                ...(through?{through,stamp:p.stamp}:{})};
         }
         return {imported,unmatched};
     }

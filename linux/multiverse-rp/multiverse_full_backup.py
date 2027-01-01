@@ -47,7 +47,8 @@ BACKUP_KEY_NAME = 'backup_access_key'
 BACKUP_KEY_PATTERN = re.compile(r'[A-Za-z0-9_-]{32,128}')
 MAX_BROWSER_PREFERENCES = 256 * 1024
 EXCLUDED_PRIVATE = {'thumbnails', 'backup-staging', 'restore-staging', 'backups', '__pycache__',
-                    'vector-models', 'vector-index.sqlite3', 'vector-index.sqlite3-wal', 'vector-index.sqlite3-shm'}
+                    'vector-models', 'vector-index.sqlite3', 'vector-index.sqlite3-wal',
+                    'vector-index.sqlite3-shm', 'vector-index.sqlite3-journal'}
 EXCLUDED_ANY = {'__pycache__', '.git'}
 MAX_FILES = 200000
 MAX_TOTAL_UNCOMPRESSED = 100 * 1024 ** 3  # safety against unintended gigantic/malicious restores
@@ -422,7 +423,7 @@ def _install_tree_ownership(webroot, private):
         if not base.is_dir(): continue
         for current, dirs, files in os.walk(base):
             os.chown(current, user, group)
-            os.chmod(current, 0o750)
+            os.chmod(current, 0o700 if base == private else 0o750)
             for name in files:
                 p = Path(current) / name
                 os.chown(p, user, group)
@@ -446,7 +447,7 @@ def _check_gallery_health(private):
 
 def restore_backup(archive, *, webroot=DEFAULT_WEBROOT, private=DEFAULT_PRIVATE,
                    unit=DEFAULT_UNIT, manage_service=True, safety_dir=Path('/var/backups/multiverse-rp'),
-                   release_root=RELEASE_ROOT):
+                   release_root=RELEASE_ROOT, preserve_unit=False):
     """Validate, preserve current state in a safety ZIP, then install backed-up dirs.
 
     Must run as root. The live Gallery process is stopped before replacing files.
@@ -521,10 +522,11 @@ def restore_backup(archive, *, webroot=DEFAULT_WEBROOT, private=DEFAULT_PRIVATE,
             if had_private: os.replace(private, moved_private)
             os.replace(p_stage, private)
             unit.parent.mkdir(parents=True, exist_ok=True)
-            tmp_unit = unit.with_name('.multiverse-gallery-restoring.service')
-            tmp_unit.write_bytes(unit_blob)
-            os.chmod(tmp_unit, 0o644)
-            os.replace(tmp_unit, unit)
+            if not (preserve_unit and old_unit is not None):
+                tmp_unit = unit.with_name('.multiverse-gallery-restoring.service')
+                tmp_unit.write_bytes(unit_blob)
+                os.chmod(tmp_unit, 0o644)
+                os.replace(tmp_unit, unit)
             if manage_service:
                 subprocess.run(['systemctl', 'daemon-reload'], check=True)
                 activation_attempted = True
@@ -573,6 +575,7 @@ def main():
         p.add_argument('--unit', type=Path, default=DEFAULT_UNIT)
         if name == 'restore':
             p.add_argument('--no-services', action='store_true', help='Test only: do not stop/start systemd')
+            p.add_argument('--preserve-unit', action='store_true', help='Keep the existing host multiverse-gallery.service unit')
             p.add_argument('--safety-dir', type=Path, default=Path('/var/backups/multiverse-rp'))
     args = parser.parse_args()
     if args.action == 'provision-key':
@@ -583,7 +586,8 @@ def main():
         print(validate_backup(args.archive))
     else:
         print(restore_backup(args.archive, webroot=args.webroot, private=args.private, unit=args.unit,
-                             manage_service=not args.no_services, safety_dir=args.safety_dir))
+                             manage_service=not args.no_services, safety_dir=args.safety_dir,
+                             preserve_unit=args.preserve_unit))
 
 
 if __name__ == '__main__':

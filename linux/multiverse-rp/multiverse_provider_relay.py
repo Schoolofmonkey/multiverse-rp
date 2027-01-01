@@ -85,7 +85,7 @@ def safe_error(upstream, auth):
     return detail[:400]
 
 
-def reply_stream(handler, upstream):
+def reply_stream(handler, upstream, first_chunk=b''):
     handler.close_connection = True
     handler.send_response(200)
     handler.send_header('Content-Type', 'text/event-stream; charset=utf-8')
@@ -96,6 +96,13 @@ def reply_stream(handler, upstream):
     handler.end_headers()
     remaining = MAX_RESPONSE
     try:
+        if first_chunk:
+            remaining -= len(first_chunk)
+            if remaining < 0:
+                handler.wfile.write(b'\ndata: {"error":"Provider response exceeded the size limit"}\n\n')
+                return
+            handler.wfile.write(first_chunk)
+            handler.wfile.flush()
         while chunk := upstream.read1(8192):
             remaining -= len(chunk)
             if remaining < 0:
@@ -140,9 +147,15 @@ def relay(handler, action):
         return handler.error(400, str(ex) if not isinstance(ex, json.JSONDecodeError) else 'Invalid provider JSON')
     try:
         with OPENER.open(request, timeout=180 if action == 'chat' else 12) as upstream:
-            if payload and payload.get('stream') and upstream.headers.get_content_type() == 'text/event-stream':
-                return reply_stream(handler, upstream)
-            data = upstream.read(MAX_RESPONSE+1)
+            if payload and payload.get('stream'):
+                if upstream.headers.get_content_type() == 'text/event-stream':
+                    return reply_stream(handler, upstream)
+                first = upstream.read1(1024)
+                if first and not first.lstrip().startswith(b'{'):
+                    return reply_stream(handler, upstream, first)
+                data = first + upstream.read(MAX_RESPONSE + 1 - len(first))
+            else:
+                data = upstream.read(MAX_RESPONSE+1)
         if len(data) > MAX_RESPONSE:
             return handler.error(502, 'Provider response exceeded the size limit')
         if payload and payload.get('stream'):

@@ -117,7 +117,16 @@ def atomic_story_save(data: bytes, expected=None, must_be_missing=False):
                         pass
 
 
-BaseGallery = make_handler(MEDIA, TOKEN, SETTINGS)
+def trusted_gallery_request(handler):
+    allowed_hosts = {f'127.0.0.1:{handler.server.server_port}', f'localhost:{handler.server.server_port}'}
+    host = handler.headers.get('Host', '')
+    origin = handler.headers.get('Origin')
+    return (host in allowed_hosts
+            and handler.headers.get('Sec-Fetch-Site', 'same-origin') in ('same-origin', 'none')
+            and (origin is None or origin == f'http://{host}'))
+
+
+BaseGallery = make_handler(MEDIA, TOKEN, SETTINGS, allow_cors=False, request_guard=trusted_gallery_request)
 
 
 class PortableHandler(BaseGallery):
@@ -180,6 +189,8 @@ class PortableHandler(BaseGallery):
             filename, mimetype = static_files[pathname]
             return self.serve_static(APP / 'static' / filename, mimetype, cache=True)
         if pathname == '/load':
+            if not trusted_gallery_request(self):
+                return self.error(403, 'Cross-origin request denied')
             try:
                 identity = {'X-Story-Store': story_store_id()}
                 with SAVE_MUTEX:
@@ -201,6 +212,8 @@ class PortableHandler(BaseGallery):
         if pathname in ('/api/providers/chat', '/api/providers/models'):
             return relay(self, pathname.rsplit('/', 1)[1])
         if pathname == '/save':
+            if not trusted_gallery_request(self):
+                return self.error(403, 'Cross-origin request denied')
             try:
                 if self.headers.get('X-Story-Store') != story_store_id():
                     return self.error(409, 'This is a different story store. Reload before saving.')

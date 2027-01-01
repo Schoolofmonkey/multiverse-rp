@@ -994,6 +994,7 @@ function scrollToBottom(force=true) {
             fingerprint:m=>memoryCheckpointHash([m]), busy:()=>!!generatingThread,
             connection:t=>storyChatConnection(t), maxContext:()=>config.maxContext,
             postChat:(...args)=>postChat(...args), replyText:data=>splitStoryReply(memoryTextFromReply(data)).text,
+            completionReasoning:MULTIVERSE_REPLY_PARSER.completionReasoning,
             saveState:()=>saveState()
         });
         const {

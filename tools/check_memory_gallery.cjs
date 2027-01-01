@@ -58,6 +58,41 @@ async function testRecall(){
     assert.deepEqual(query.excludeMids,['turn1','turn2']);
     assert.equal(accepted.length,1);
     assert.equal(accepted[0].mid,'turn0');
+
+    // Quoted "<think>example</think>" and quoted "<think>" before a real <think>...</think> block
+    // must keep all ordinary narration intact while still filtering the real block.
+    const thinkHistory=[
+        {mid:'u1',role:'user',text:'She says "Why did it print <think> here?" Keep the key safe.'},
+        {mid:'a1',role:'assistant',text:'<think>secret plan</think> Visible answer.'},
+        {mid:'a2',role:'assistant',text:'She quotes "<think>example</think>" and smiles.'},
+        {mid:'a3',role:'assistant',text:'She asks, "Why did it print <think>?" Narration stays. <think>real hidden</think> End.'},
+        {mid:'a4',role:'assistant',text:"See `<think>example</think>` and '<think>demo</think>' and ‘<think>sample</think>’."},
+        {mid:'a5',role:'assistant',text:"Mara's note says <think>drop me</think> and Bob's line stays."},
+        ...Array.from({length:16},(_,i)=>({mid:'pad'+i,role:i%2?'assistant':'user',text:'Filler line '+i}))
+    ];
+    let thinkAccepted;
+    const thinkRecall=factories['semantic-recall']({
+        safeGet:()=>null,semanticRecallBudget:()=>700,activeThread:()=>null,
+        galleryFetch:async()=>({matches:[
+            {mid:'u1',position:0,role:'user',text:'Keep the key safe.'},
+            {mid:'a1',position:1,role:'assistant',text:'secret plan'},
+            {mid:'a1',position:1,role:'assistant',text:'Visible answer.'},
+            {mid:'a2',position:2,role:'assistant',text:'"<think>example</think>" and smiles.'},
+            {mid:'a3',position:3,role:'assistant',text:'real hidden'},
+            {mid:'a3',position:3,role:'assistant',text:'Narration stays.'},
+            {mid:'a4',position:4,role:'assistant',text:"`<think>example</think>` and '<think>demo</think>' and ‘<think>sample</think>’."},
+            {mid:'a5',position:5,role:'assistant',text:'drop me'},
+            {mid:'a5',position:5,role:'assistant',text:"Bob's line stays."}
+        ]}),
+        insertSemanticRecall:(request,matches)=>{thinkAccepted=matches;return {chosen:[]};}
+    });
+    await thinkRecall.addSemanticRecall({includedIds:[]},{id:'t2',history:thinkHistory},'Where is the key?');
+    assert.deepEqual(Array.from(thinkAccepted,m=>m.mid),['u1','a1','a2','a3','a4','a5']);
+    assert.ok(thinkAccepted[1].line.includes('Visible answer.'));
+    assert.ok(thinkAccepted[2].line.includes('"<think>example</think>"'));
+    assert.ok(thinkAccepted[3].line.includes('Narration stays.'));
+    assert.ok(thinkAccepted[4].line.includes('`<think>example</think>`'));
+    assert.ok(thinkAccepted[5].line.includes("Bob's line stays."));
 }
 testRecall().then(()=>console.log('Memory rollback, linked facts, recall exclusions, gallery setup and module parity passed.'))
     .catch(error=>{console.error(error);process.exitCode=1;});

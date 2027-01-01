@@ -47,7 +47,7 @@ function createMultiverseSamplingUi({
         help.textContent=MODEL_PRESETS[s.preset]?.help || (s.preset==='default'?'Provider handles sampling; no optional parameters are sent.':s.preset==='manual'?'Manual values are saved separately for this model.':'Adjustable general-purpose starting point.');
     }
     function applySamplerPreset(preset){
-        getSamplerMap()[samplerKey()]=samplerWithPreset(preset,samplerForCurrentModel());
+        getSamplerMap()[samplerKey()]=samplerWithPreset(preset,samplerForCurrentModel(),getConfig().model);
         saveSamplerConfig();
         loadSamplingUI();
     }

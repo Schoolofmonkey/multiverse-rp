@@ -267,7 +267,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-            if (view == webView && request.isForMainFrame()) showPageError();
+            if (view == webView && request.isForMainFrame() && response.getStatusCode() != 401) showPageError();
         }
 
         @Override public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,

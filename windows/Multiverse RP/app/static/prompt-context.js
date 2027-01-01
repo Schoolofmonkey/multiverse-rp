@@ -32,8 +32,10 @@ function createMultiversePromptContext({
         const key=String(term||'').trim();if(!key)return false;
         // ST regex-style keys only when explicitly wrapped /pattern/flags.
         if(key.startsWith('/') && key.lastIndexOf('/')>0){
-            const idx=key.lastIndexOf('/');
-            try {return new RegExp(key.slice(1,idx),key.slice(idx+1)||'i').test(haystack);}catch(_){return false;}
+            const idx=key.lastIndexOf('/'),flags=key.slice(idx+1);
+            if(/^[dgimsuvy]*$/.test(flags)){
+                try {return new RegExp(key.slice(1,idx),flags||'i').test(haystack);}catch(_){return false;}
+            }
         }
         if(haystack!==_loreHay){_loreHay=haystack;_loreHayLower=haystack.toLowerCase();}
         const i=_loreHayLower.indexOf(key.toLowerCase());if(i<0)return false;
@@ -225,7 +227,7 @@ function createMultiversePromptContext({
         const messages=[{role:'system',content:systemPrompt}];
         const lateLore=[];
         const lore=thread.lorebook||{};
-        const relevantLore=Object.entries(lore).filter(([k])=>String(lastText||'').toLowerCase().includes(k.toLowerCase())).map(([k,v])=>`${k}: ${v}`);
+        const relevantLore=Object.entries(lore).filter(([k])=>k.trim()&&String(lastText||'').toLowerCase().includes(k.toLowerCase())).map(([k,v])=>`${k}: ${v}`);
         if(relevantLore.length)(cacheFriendly?lateLore:messages).push({role:'system',content:'[STORY MEMORIES]:\n'+relevantLore.join('\n')});
         const characterNote=!playerDraft&&!group&&char.charNote?{role:char.noteRole||'system',content:'[CHARACTER NOTE]: '+char.charNote}:null;
         const notes=[];

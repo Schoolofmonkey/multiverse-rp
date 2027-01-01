@@ -270,6 +270,6 @@
         referencePreview.removeAttribute('src');
         character=null;
         render();
-        queueLiveStoryRefresh();
+        if(typeof queueLiveStoryRefresh==='function')queueLiveStoryRefresh();
     });
 })();

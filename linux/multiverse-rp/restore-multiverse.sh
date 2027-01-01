@@ -9,6 +9,7 @@ Multiverse RP — Linux Full Restore
 Usage:
   sudo bash restore-multiverse.sh /path/to/your-full-backup.zip
   sudo bash restore-multiverse.sh --yes /path/to/your-full-backup.zip
+  sudo bash restore-multiverse.sh --web-server nginx --preserve-unit /path/to/your-full-backup.zip
   bash restore-multiverse.sh --verify-only /path/to/your-full-backup.zip
 
 Run this helper from a complete, trusted release.
@@ -20,11 +21,21 @@ HELP
 
 yes=0
 verify_only=0
+web_server='auto'
+preserve_unit=0
 archive=''
-for arg in "$@"; do
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
   case "$arg" in
     --yes|-y) yes=1 ;;
     --verify-only) verify_only=1 ;;
+    --preserve-unit) preserve_unit=1 ;;
+    --web-server)
+      [[ $# -gt 0 ]] || { echo '--web-server requires auto, apache, or nginx' >&2; exit 2; }
+      web_server="$1"; shift
+      [[ "$web_server" =~ ^(auto|apache|nginx)$ ]] || { echo 'Invalid --web-server value' >&2; exit 2; }
+      ;;
     --help|-h) usage; exit 0 ;;
     -*) echo "Unknown option: $arg" >&2; usage >&2; exit 2 ;;
     *) if [[ -n "$archive" ]]; then echo 'Specify one backup ZIP.' >&2; exit 2; fi; archive="$arg" ;;
@@ -62,19 +73,34 @@ if [[ "$yes" != 1 ]]; then
 fi
 
 command -v systemctl >/dev/null 2>&1 || { echo 'This restore requires systemd.' >&2; exit 1; }
-if ! command -v apache2 >/dev/null 2>&1; then
+if [[ "$web_server" == 'auto' ]]; then
+  if systemctl is-active --quiet nginx.service; then
+    web_server='nginx'
+  else
+    web_server='apache'
+  fi
+fi
+if [[ "$web_server" == 'apache' ]] && ! command -v apache2 >/dev/null 2>&1; then
   command -v apt-get >/dev/null 2>&1 || { echo 'Install Apache before restoring.' >&2; exit 1; }
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y apache2
 fi
-python3 -I "$validator" restore --archive "$archive"
+restore_args=(restore --archive "$archive")
+if [[ "$preserve_unit" == 1 || "$web_server" == 'nginx' ]]; then
+  restore_args+=(--preserve-unit)
+fi
+python3 -I "$validator" "${restore_args[@]}"
 
-# Fresh DietPi installations may have Apache but not yet have it enabled.
-systemctl enable --now apache2.service
-
-printf '\nChecking services...\n'
-systemctl is-active --quiet apache2.service || { echo 'Apache is not running.' >&2; exit 1; }
-systemctl is-active --quiet multiverse-gallery.service || { echo 'Multiverse Gallery/backend is not running.' >&2; exit 1; }
-
-echo 'PASS: Apache and multiverse-gallery.service are enabled and running.'
+if [[ "$web_server" == 'nginx' ]]; then
+  systemctl is-active --quiet nginx.service || { echo 'Nginx is not running.' >&2; exit 1; }
+  systemctl is-active --quiet multiverse-gallery.service || { echo 'Multiverse Gallery/backend is not running.' >&2; exit 1; }
+  echo 'PASS: Nginx and multiverse-gallery.service are running (Apache untouched).'
+else
+  # Fresh DietPi installations may have Apache but not yet have it enabled.
+  systemctl enable --now apache2.service
+  printf '\nChecking services...\n'
+  systemctl is-active --quiet apache2.service || { echo 'Apache is not running.' >&2; exit 1; }
+  systemctl is-active --quiet multiverse-gallery.service || { echo 'Multiverse Gallery/backend is not running.' >&2; exit 1; }
+  echo 'PASS: Apache and multiverse-gallery.service are enabled and running.'
+fi
 echo 'Done. Hard-refresh Multiverse RP and verify a story loads and saves.'

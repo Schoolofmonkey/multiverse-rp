@@ -68,6 +68,7 @@ function createMultiverseGallery({
     }
     async function galleryRender(){
         const revision=++galleryRenderVersion;
+        galleryObservers.forEach(o=>o.disconnect());galleryObservers=[];
         galleryClearThumbnails();galleryHost.replaceChildren();galleryRailHost.replaceChildren();galleryEntries=[];
         const charId=state.activeCharId;
         document.getElementById('gallery-rail-name').textContent=state.characters[charId]?.name||'Gallery';
@@ -127,7 +128,7 @@ function createMultiverseGallery({
             }
             pump();
         },{rootMargin:'300px'}):null;
-        galleryObservers.forEach(o=>o.disconnect());galleryObservers=observer?[observer]:[];
+        galleryObservers=observer?[observer]:[];
         galleryEntries.forEach((item,index)=>{
             const previews=[];let firstCard=null;
             for(const host of [galleryHost,galleryRailHost]){

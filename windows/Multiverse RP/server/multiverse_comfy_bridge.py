@@ -338,5 +338,8 @@ def handle(handler, method, root, settings_path):
             if media_type:return handler.error(404,'Unknown image-generation route')
             return handler.as_json(200,job)
         return handler.error(404,'Unknown image-generation route')
-    except Exception as error:
+    except (ValueError, KeyError, TypeError) as error:
         return handler.error(400,str(error)[:800])
+    except Exception as error:
+        print('[comfy]', type(error).__name__, str(error)[:200], flush=True)
+        return handler.error(500,'Image generation server error')

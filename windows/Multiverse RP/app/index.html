@@ -793,7 +793,7 @@ Enable Author's Note
   <div id="gallery-status" class="gallery-hint" role="status" aria-live="polite">Photos and clips are stored separately from your conversations.</div>
   <div id="gallery-grid" class="gallery-grid"><div class="gallery-empty">Select a character to view their pictures.</div></div>
   <details class="gallery-settings" id="gallery-server-settings">
-    <summary>Linux character gallery connection</summary>
+    <summary>Portable character gallery connection</summary>
     <p class="gallery-hint">The portable server stores images in Data/char/Character Name/. The first upload creates the character folder.</p>
     <div class="gallery-fields">
       <label>Local gallery URL <input id="gallery-server-url" type="url" placeholder="http://127.0.0.1:5003" spellcheck="false" readonly title="The gallery is served by the portable server on this PC"></label>
@@ -804,9 +804,9 @@ Enable Author's Note
     <div class="gallery-toolbar">
       <button class="setting-btn" id="gallery-connect" type="button">Test and connect</button>
       <button class="setting-btn secondary" id="gallery-local-only" type="button">Use local only</button>
-      <button class="setting-btn secondary" id="gallery-sync" type="button">Copy local photos to Linux</button>
+      <button class="setting-btn secondary" id="gallery-sync" type="button">Copy local photos to Portable</button>
     </div>
-    <p class="gallery-hint">Images uploaded while connected are saved under char/&lt;character name&gt;/ on Linux. Images imported before connecting may remain in this browser; use Copy local photos to Linux. Back up the char folder separately from story JSON.</p>
+    <p class="gallery-hint">Images uploaded while connected are saved under Data/char/&lt;character name&gt;/ in this portable installation. Images imported before connecting may remain in this browser; use Copy local photos to Portable. Back up the Data/char folder separately from story JSON.</p>
   </details>
 </section>
 <section class="settings-section hidden" id="sampling-panel">
