@@ -1,3 +1,20 @@
+# Multiverse RP v64.12
+
+## Scene clock
+
+- Opening cues such as **8 months later**, **two weeks later**, and **a year later** advance the current story date. Month and year jumps handle short months and leap days.
+- A time skip starts a fresh clock for the new scene. If the player gives a time, the clock uses it. Otherwise, the scene can supply its own time.
+- Existing replies that carried an old date through a time skip display the corrected clock while keeping the original saved text and reply versions.
+- Midnight rollover still advances the scene by one day, including after a time skip.
+
+## Downloads and upgrades
+
+- **Linux Complete** includes the frontend and backend. Update the web files together and follow the included install guide.
+- **Windows Portable** includes the frontend and local server. Close the old server, extract the new ZIP into a fresh folder, and copy your existing `Data` folder before launching.
+- **Windows Desktop** connects to an existing server. Update the server and reload the desktop app to use the new frontend. The Android companion also loads the frontend from your server.
+
+---
+
 # Multiverse RP v64.11
 
 ## Saved reply versions

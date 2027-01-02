@@ -4,6 +4,8 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
     const SCENE_FIELDS=['time','date','location','weather'];
     const SCENE_EMPTY_FIELD=/^(?:[-—–]+|unchanged|unknown(?: time| date| location| weather)?|time|date|location|weather)?$/i;
     const SCENE_CLOCK=/^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?$/i;
+    const CALENDAR_NUMBERS=['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+    const CALENDAR_SKIP=new RegExp(`^\\s*\\*{0,3}\\s*([1-9]\\d{0,2}|an?|${CALENDAR_NUMBERS.join('|')})[ \\t]+(day|week|month|year)s?[ \\t]+later\\b`,'i');
     const SCENE_WEATHER_CUES=[
         [/\b(?:thunder rumbles|lightning flashes|thunderstorm)\b/i,'Thunderstorms'],
         [/\b(?:drizzl(?:e|es|ing)|light rain)\b/i,'Drizzle'],
@@ -101,6 +103,7 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
     function sceneFromHistory(history,openingScenario,messageText){
         // A legacy blank-location/noon/clear header came from the old default.
         const scene={};
+        let earlierDate=false;
         for(let i=history.length-1;i>=0&&SCENE_FIELDS.some(field=>!scene[field]);i--){
             const message=history[i];
             if((message.role!=='assistant'&&message.role!=='user')||typeof message.text!=='string')continue;
@@ -110,14 +113,19 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
                 delete fields.weather;
             }
             const current=message.role==='assistant'?recoverSceneDaybreak(fields,body):fields;
-            for(const field of SCENE_FIELDS)scene[field]||=current[field];
-            scene.time||=narratedSceneTime(body);
+            if(scene.date&&current.date&&scene.date!==current.date)earlierDate=true;
+            for(const field of SCENE_FIELDS){
+                if(field!=='time'||!earlierDate)scene[field]||=current[field];
+            }
+            if(!earlierDate)scene.time||=narratedSceneTime(body);
             scene.location||=narratedSceneLocation(body,i===0?openingScenario:'');
             scene.weather||=narratedSceneWeather(body);
         }
         const {fields,body}=takeSceneHeader(openingScenario);
-        for(const field of SCENE_FIELDS)scene[field]||=fields[field];
-        scene.time||=narratedSceneTime(body);
+        for(const field of SCENE_FIELDS){
+            if(field!=='time'||!earlierDate)scene[field]||=fields[field];
+        }
+        if(!earlierDate)scene.time||=narratedSceneTime(body);
         scene.location||=openingSceneLocation(body,history[0]?.role==='assistant'?history[0].text||'':'');
         scene.weather||=narratedSceneWeather(body);
         return scene;
@@ -146,6 +154,19 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         if(day)return 'Day '+Math.max(1,day+days);
         const stamp=sceneDateStamp(date);
         return Number.isFinite(stamp)?SCENE_DATE_FORMAT.format(stamp+days*86400000):undefined;
+    }
+    function calendarSkipDate(date,amount,unit){
+        if(unit==='day'||unit==='week')return advanceSceneDate(date,amount*(unit==='week'?7:1));
+        const stamp=sceneDateStamp(date);
+        if(!Number.isFinite(stamp))return;
+        const target=new Date(stamp);
+        const day=target.getUTCDate();
+        target.setUTCDate(1);
+        target.setUTCMonth(target.getUTCMonth()+amount*(unit==='year'?12:1));
+        const monthEnd=new Date(target);
+        monthEnd.setUTCMonth(monthEnd.getUTCMonth()+1,0);
+        target.setUTCDate(Math.min(day,monthEnd.getUTCDate()));
+        return SCENE_DATE_FORMAT.format(target);
     }
     function statedSceneDate(text){
         const narration=sceneNarration(text);
@@ -208,6 +229,19 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         if(Object.keys(explicitHeader).length)return explicitHeader;
         const statedDate=statedSceneDate(text);
         const narrative=sceneNarration(text);
+        const skip=narrative.match(CALENDAR_SKIP);
+        if(skip){
+            const [,number,unit]=skip;
+            const wordAmount=CALENDAR_NUMBERS.indexOf(number.toLowerCase())+1;
+            const amount=Number(number)||wordAmount||1;
+            const afterSkip=narrative.slice(skip[0].length).replace(/^[\s,.:;!?*—–-]+/,'');
+            const timeText=afterSkip.replace(/^(?:at|it(?:['’]s| is) now)\s+/i,'');
+            return {
+                calendarSkip:skip[0].trim().replace(/^\*+\s*/,''),
+                date:statedDate||statedSceneDate(afterSkip)||calendarSkipDate(scene.date,amount,unit.toLowerCase()),
+                time:narratedSceneTime(timeText)||null
+            };
+        }
         const nextDay=narrative.match(/(?:^|[\n.!?*]\s*)(?:the )?(?:next|following) (morning|afternoon|evening|day)\b/i);
         if(nextDay){
             const daypart=nextDay[1].toLowerCase();
@@ -229,7 +263,7 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         }
         return statedDate?{date:statedDate}:{};
     }
-    // Older saves can carry the previous evening through a narrated sunrise.
+    // Older saves can carry the previous scene's date or time through a jump.
     // Project corrections for display and model context without rewriting saved
     // messages, IDs, checkpoints or the exported transcript.
     const recovered=new WeakMap();
@@ -251,17 +285,44 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
     }
     function prepareSceneHistory(history){
         const dawn=sceneClockWindow('Dawn')[2];
-        let previous={},player='',staleClock;
+        let previous={},player='',staleClock,staleCalendarDate;
         for(const m of history){
             if(typeof m?.text!=='string')continue;
             if(m.role==='user'){player=m.text;continue;}
             if(m.role!=='assistant')continue;
             recovered.delete(m);
             const {fields,body}=takeSceneHeader(m.text);
-            const cue=player&&(/(?:sun|dawn|daybreak|morning light|now\b)/i.test(player)||staleClock)
+            const cue=player&&(CALENDAR_SKIP.test(player)||/(?:sun|dawn|daybreak|morning light|now\b)/i.test(player)||staleClock||staleCalendarDate)
                 ?playerSceneTime(player,previous):{};
             const statedNow=/\b(?:it['’]s|it is|the time is) now\b/i.test(player);
             player='';
+            if(cue.calendarSkip){
+                staleClock=undefined;
+                const followedOldDate=!fields.date||fields.date===previous.date||fields.date===staleCalendarDate;
+                staleCalendarDate=undefined;
+                if(cue.date&&followedOldDate&&fields.date!==cue.date){
+                    const corrected=sceneAfterCalendarSkip(previous,fields,body,cue);
+                    const text=formatSceneHeader(corrected)+(body?'\n\n'+body:'');
+                    recovered.set(m,{original:m.text,text});
+                    staleCalendarDate=fields.date;
+                    previous=corrected;
+                    continue;
+                }
+            }else if(staleCalendarDate){
+                const crossedMidnight=sceneClockMinutes(previous.time)>=1320&&sceneClockMinutes(fields.time)<360;
+                const followsOldClock=fields.date===staleCalendarDate||
+                    (crossedMidnight&&fields.date===advanceSceneDate(staleCalendarDate,1));
+                if(followsOldClock){
+                    const date=cue.date||(crossedMidnight?advanceSceneDate(previous.date,1):previous.date);
+                    const corrected={...fields,date,time:cue.time||fields.time};
+                    const text=formatSceneHeader(corrected)+(body?'\n\n'+body:'');
+                    recovered.set(m,{original:m.text,text});
+                    staleCalendarDate=fields.date;
+                    previous=corrected;
+                    continue;
+                }
+                staleCalendarDate=undefined;
+            }
             const minute=sceneClockMinutes(fields.time);
             if(!fields.date||!Number.isFinite(minute)){staleClock=undefined;previous=fields;continue;}
             if(cue.time==='Dawn'&&previous.date===fields.date&&cue.date&&cue.date!==fields.date&&
@@ -297,21 +358,28 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         }
     }
     function sceneHeaderReminder(previous,cue){
-        const current={...previous,...cue,date:cue.date||previous.date};
-        const cueText=Object.values(cue).filter(Boolean).join(' | ');
+        const {calendarSkip,...sceneCue}=cue;
+        const current={...previous,...sceneCue,date:calendarSkip?cue.date:cue.date||previous.date};
+        const cueText=Object.values(sceneCue).filter(Boolean).join(' | ');
         let dateRule='Establish a plausible in-world calendar date (weekday, month day, year). Use any date established in the story. When the setting is deliberately undated, use Day 1.';
         if(sceneDayNumber(current.date)){
             dateRule='The supplied story day is provisional. Establish a plausible calendar date (weekday, month day, year) for the current scene, even if no exact date was given. When the setting is deliberately undated, keep the supplied story day and advance it at midnight.';
         }else if(current.date){
             dateRule='Keep the supplied date. When a scene naturally crosses midnight, advance by one calendar day.';
+        }else if(calendarSkip){
+            dateRule='Choose a calendar date or story day that reflects the elapsed time since the previous scene.';
         }
         const timeRule=current.time
             ?'The supplied time is the starting point for this reply. Advance it as time passes in the scene.'
-            :'Choose a plausible clock time from the opening scene, activities and latest player turn.';
+            :calendarSkip?'Choose a plausible clock time for the new scene after the skip.'
+                :'Choose a plausible clock time from the opening scene, activities and latest player turn.';
+        const elapsedRule=calendarSkip
+            ?`The player advanced the story with "${calendarSkip}". ${current.date?'The supplied date already includes that skip.':'Choose a date that fits the elapsed time and the story calendar.'}`
+            :'Apply any elapsed time given by the player once.';
         return {
             role:'system',
             content:SCENE_PROMPT_START+', then write the reply on a new line. '+dateRule+' '+timeRule+
-                ' Apply any elapsed time given by the player once. Write the time as H:MM AM or PM. Carry place and weather forward as the scene progresses. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. Leave the weather blank when the scene supplies no clue. Keep plans and memories separate from the current scene.\n'+formatSceneHeader(current)+
+                ' '+elapsedRule+' Write the time as H:MM AM or PM. Carry place and weather forward as the scene progresses. Fill 📍 with the current place, using the narration or card opening. If there is no proper name, describe the place briefly, such as Inside the car. Fill the last field with the outdoor weather. Use established conditions, including inside buildings and cars. Leave the weather blank when the scene supplies no clue. Keep plans and memories separate from the current scene.\n'+formatSceneHeader(current)+
                 (cueText?'\nUse these details from the latest player turn: '+cueText:'')
         };
     }
@@ -328,9 +396,25 @@ const MULTIVERSE_SCENE_CLOCK = (() => {
         }
         return false;
     }
+    function sceneAfterCalendarSkip(previous,fields,body,cue){
+        const newTime=narratedSceneTime(body)||fields.weather?.match(/\b(?:early morning|morning|afternoon|evening|night|noon|midnight)\b/i)?.[0];
+        const minute=sceneClockMinutes(fields.time);
+        const [start,end]=sceneClockWindow(newTime);
+        const copiedClock=!!fields.time&&fields.date===previous.date&&minute===sceneClockMinutes(previous.time);
+        const time=copiedClock||(newTime&&!(minute>=start&&minute<=end))?newTime:fields.time;
+        return {
+            time:cue.time||time,date:cue.date||fields.date||statedSceneDate(body),
+            location:cue.location||fields.location||narratedSceneLocation(body)||previous.location,
+            weather:cue.weather||fields.weather||narratedSceneWeather(body)
+        };
+    }
     function sceneReplyText(text,previous,cue,clockStalled){
         const {fields,body}=takeSceneHeader(text);
         const storyText=stripSceneHeaders(body);
+        if(cue.calendarSkip){
+            const scene=sceneAfterCalendarSkip(previous,fields,storyText,cue);
+            return {text:formatSceneHeader(scene)+(storyText.trim()?'\n\n'+storyText:''),body:storyText};
+        }
         const previousDate=previous.date||(previous.time||previous.location?'Day 1':undefined);
         const priorCalendarDate=sceneDayNumber(previousDate)?undefined:previousDate;
         const replyCalendarDate=sceneDayNumber(fields.date)?undefined:fields.date;
